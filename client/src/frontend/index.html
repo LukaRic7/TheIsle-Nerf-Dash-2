@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Nerf Tracker</title>
+    <title>TheIsle Nerf Dashboard</title>
     <link rel="stylesheet" href="./variables.css">
     <link rel="stylesheet" href="./styles.css">
 </head>
@@ -53,191 +53,187 @@
         <main class="content">
             <section class="map-section">
                 <div class="map-container">
-                    <img src="../../config/map/world-map.png" class="world-map" alt="World map">
+                    <div class="map-viewport" id="map-viewport">
+                        <img
+                            src="../../config/map/world-map.png"
+                            class="world-map"
+                            alt="World map"
+                            draggable="false"
+                        >
+                        <img
+                            src="../../config/map/migration-layer.png"
+                            class="map-layer"
+                            id="migration-layer"
+                            alt=""
+                            aria-hidden="true"
+                        >
+                        <img
+                            src="../../config/map/patrol-layer.png"
+                            class="map-layer"
+                            id="patrol-layer"
+                            alt=""
+                            aria-hidden="true"
+                        >
+                        <img
+                            src="../../config/map/sanctuary-layer.png"
+                            class="map-layer"
+                            id="sanctuary-layer"
+                            alt=""
+                            aria-hidden="true"
+                        >
+                        <canvas
+                            class="map-data-overlay"
+                            id="map-data-overlay"
+                            aria-label="Heatmap"
+                        ></canvas>
+                    </div>
+                    <canvas
+                        class="map-dot-overlay"
+                        id="map-dot-overlay"
+                        aria-label="Position samples"
+                    ></canvas>
                     <div class="map-overlay" id="map-overlay" aria-label="Player locations"></div>
+                    <div class="poi-overlay" id="poi-overlay" aria-label="Points of interest"></div>
                 </div>
             </section>
 
             <aside class="side-panel">
+                <section class="panel-content map-panel" id="map-panel">
+                    <fieldset class="map-control-group">
+                        <legend>Position display</legend>
+                        <label class="map-control-option">
+                            <input type="radio" name="map-mode" value="heatmap">
+                            <span>Non-normalized Heatmap</span>
+                        </label>
+                        <label class="map-control-option">
+                            <input type="radio" name="map-mode" value="dots">
+                            <span>Dot Sample Pool</span>
+                        </label>
+                        <label class="map-control-option">
+                            <input type="radio" name="map-mode" value="diffed" checked>
+                            <span>Diffed Dots</span>
+                        </label>
+                    </fieldset>
+                    <label class="map-control-option map-overlay-toggle">
+                        <input id="show-map-overlay" type="checkbox" checked>
+                        <span>Show heatmap overlay</span>
+                    </label>
+                    <label class="map-control-option map-overlay-toggle">
+                        <input id="show-points-of-interest" type="checkbox">
+                        <span>Show points of interest overlay</span>
+                    </label>
+
+                    <fieldset class="map-control-group">
+                        <legend>Map layers</legend>
+                        <label class="map-control-option">
+                            <input type="checkbox" data-map-layer="migration-layer">
+                            <span>Migration</span>
+                        </label>
+                        <label class="map-control-option">
+                            <input type="checkbox" data-map-layer="patrol-layer">
+                            <span>Patrol</span>
+                        </label>
+                        <label class="map-control-option">
+                            <input type="checkbox" data-map-layer="sanctuary-layer">
+                            <span>Sanctuary</span>
+                        </label>
+                    </fieldset>
+                </section>
+
+                <section class="panel-content friends-panel" id="friends-panel">
+                    <p class="friends-fetch-age" id="friends-fetch-age">
+                        Friends data not fetched yet.
+                    </p>
+                    <p class="friends-action-status" id="friends-action-status" aria-live="polite"></p>
+
+                    <section class="friends-group" aria-labelledby="online-friends-heading">
+                        <h3 id="online-friends-heading">Online</h3>
+                        <div class="friend-list" id="online-friends-list"></div>
+                    </section>
+
+                    <section class="friends-group" aria-labelledby="offline-friends-heading">
+                        <h3 id="offline-friends-heading">Offline</h3>
+                        <div class="friend-list" id="offline-friends-list"></div>
+                    </section>
+                </section>
+
+                <section class="panel-content population-panel" id="population-panel">
+                    <h2>Current Population</h2>
+                    <div class="population-summary" aria-label="Population totals">
+                        <div class="population-summary-row">
+                            <span>Carnivores</span>
+                            <strong id="population-carnivore-total">0</strong>
+                        </div>
+                        <div class="population-summary-row">
+                            <span>Herbivores</span>
+                            <strong id="population-herbivore-total">0</strong>
+                        </div>
+                        <div class="population-summary-row">
+                            <span>Omnivores</span>
+                            <strong id="population-omnivore-total">0</strong>
+                        </div>
+                        <div class="population-summary-row population-summary-grand-total">
+                            <span>Total population</span>
+                            <strong id="population-total">0</strong>
+                        </div>
+                    </div>
+                    <p class="population-updated" id="population-updated"></p>
+                    <section class="population-group" aria-labelledby="carnivore-heading">
+                        <h3 id="carnivore-heading">Carnivore</h3>
+                        <div class="population-list" id="carnivore-populations"></div>
+                    </section>
+                    <section class="population-group" aria-labelledby="herbivore-heading">
+                        <h3 id="herbivore-heading">Herbivore</h3>
+                        <div class="population-list" id="herbivore-populations"></div>
+                    </section>
+                    <section class="population-group" aria-labelledby="omnivore-heading">
+                        <h3 id="omnivore-heading">Omnivore</h3>
+                        <div class="population-list" id="omnivore-populations"></div>
+                    </section>
+                </section>
+
                 <section class="panel-content active metrics-panel" id="metrics-panel">
                     <div class="player-grid" id="player-grid">
-                        <article class="player-card is-self" style="--player-color: #70c68a;">
-                            <header class="player-card-header">
-                                <span class="player-color-dot" aria-label="Player color"></span>
-                                <h3>Rook</h3>
-                                <span class="you-badge">YOU</span>
-                                <img class="prime-badge" src="../../assets/prime-star.png" alt="Prime">
-                            </header>
-                            <p class="player-dinosaur">Gallimimus</p>
-                            <div class="player-resources">
-                                <span class="resource">
-                                    <img src="../../assets/bones.png" alt="">
-                                    <span>12,450</span>
-                                </span>
-                                <span class="resource">
-                                    <img src="../../assets/meat.png" alt="">
-                                    <span>3,280</span>
-                                </span>
-                                <p class="player-playtime">
-                                    <img src="../../assets/playtime.png" alt="">
-                                    <span>86h 24m</span>
-                                </p>
-                            </div>
-                            <div class="player-stats">
-                                <div class="player-stat" title="Health">
-                                    <img src="../../assets/health.png" alt="">
-                                    <span class="stat-label">Health</span>
-                                    <div class="stat-track health" role="progressbar" aria-label="Health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="92.4"><span style="width: 92.4%"></span></div>
-                                    <span class="stat-value">92.4%</span>
-                                </div>
-                                <div class="player-stat" title="Stamina">
-                                    <img src="../../assets/stamina.png" alt="">
-                                    <span class="stat-label">Stamina</span>
-                                    <div class="stat-track stamina" role="progressbar" aria-label="Stamina" aria-valuemin="0" aria-valuemax="100" aria-valuenow="76.8"><span style="width: 76.8%"></span></div>
-                                    <span class="stat-value">76.8%</span>
-                                </div>
-                                <div class="player-stat" title="Hunger">
-                                    <img src="../../assets/food.png" alt="">
-                                    <span class="stat-label">Hunger</span>
-                                    <div class="stat-track hunger" role="progressbar" aria-label="Hunger" aria-valuemin="0" aria-valuemax="100" aria-valuenow="64.1"><span style="width: 64.1%"></span></div>
-                                    <span class="stat-value">64.1%</span>
-                                </div>
-                                <div class="player-stat" title="Thirst">
-                                    <img src="../../assets/water.png" alt="">
-                                    <span class="stat-label">Thirst</span>
-                                    <div class="stat-track thirst" role="progressbar" aria-label="Thirst" aria-valuemin="0" aria-valuemax="100" aria-valuenow="81.5"><span style="width: 81.5%"></span></div>
-                                    <span class="stat-value">81.5%</span>
-                                </div>
-                                <div class="player-stat" title="Growth">
-                                    <img src="../../assets/growth.png" alt="">
-                                    <span class="stat-label">Growth</span>
-                                    <div class="stat-track growth" role="progressbar" aria-label="Growth" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><span style="width: 100%"></span></div>
-                                    <span class="stat-value">100.0%</span>
-                                </div>
-                            </div>
-                            <div class="player-actions">
-                                <button class="player-button park-button" type="button">PARK</button>
-                            </div>
-                        </article>
 
-                        <article class="player-card" style="--player-color: #d78a56;">
-                            <header class="player-card-header">
-                                <span class="player-color-dot" aria-label="Player color"></span>
-                                <h3>EmberFang</h3>
-                                <img class="prime-badge" src="../../assets/fraigl-star.png" alt="Standard">
-                            </header>
-                            <p class="player-dinosaur">Allosaurus</p>
-                            <div class="player-resources">
-                                <span class="resource">
-                                    <img src="../../assets/bones.png" alt="">
-                                    <span>8,075</span>
-                                </span>
-                                <span class="resource">
-                                    <img src="../../assets/meat.png" alt="">
-                                    <span>1,920</span>
-                                </span>
-                            </div>
-                            <p class="player-playtime">
-                                <img src="../../assets/playtime.png" alt="">
-                                <span>42h 07m</span>
-                            </p>
-                            <div class="player-stats">
-                                <div class="player-stat" title="Health">
-                                    <img src="../../assets/health.png" alt="">
-                                    <span class="stat-label">Health</span>
-                                    <div class="stat-track health" role="progressbar" aria-label="Health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="68.9"><span style="width: 68.9%"></span></div>
-                                    <span class="stat-value">68.9%</span>
-                                </div>
-                                <div class="player-stat" title="Stamina">
-                                    <img src="../../assets/stamina.png" alt="">
-                                    <span class="stat-label">Stamina</span>
-                                    <div class="stat-track stamina" role="progressbar" aria-label="Stamina" aria-valuemin="0" aria-valuemax="100" aria-valuenow="54.3"><span style="width: 54.3%"></span></div>
-                                    <span class="stat-value">54.3%</span>
-                                </div>
-                                <div class="player-stat" title="Hunger">
-                                    <img src="../../assets/food.png" alt="">
-                                    <span class="stat-label">Hunger</span>
-                                    <div class="stat-track hunger" role="progressbar" aria-label="Hunger" aria-valuemin="0" aria-valuemax="100" aria-valuenow="37.2"><span style="width: 37.2%"></span></div>
-                                    <span class="stat-value">37.2%</span>
-                                </div>
-                                <div class="player-stat" title="Thirst">
-                                    <img src="../../assets/water.png" alt="">
-                                    <span class="stat-label">Thirst</span>
-                                    <div class="stat-track thirst" role="progressbar" aria-label="Thirst" aria-valuemin="0" aria-valuemax="100" aria-valuenow="24.8"><span style="width: 24.8%"></span></div>
-                                    <span class="stat-value">24.8%</span>
-                                </div>
-                                <div class="player-stat" title="Growth">
-                                    <img src="../../assets/growth.png" alt="">
-                                    <span class="stat-label">Growth</span>
-                                    <div class="stat-track growth" role="progressbar" aria-label="Growth" aria-valuemin="0" aria-valuemax="100" aria-valuenow="83.6"><span style="width: 83.6%"></span></div>
-                                    <span class="stat-value">83.6%</span>
-                                </div>
-                            </div>
-                            <div class="player-actions">
-                                <button class="player-button stp-button" type="button">STP</button>
-                                <button class="player-button atp-button" type="button" disabled>ATP</button>
-                            </div>
-                        </article>
-
-                        <article class="player-card" style="--player-color: #7e9be8;">
-                            <header class="player-card-header">
-                                <span class="player-color-dot" aria-label="Player color"></span>
-                                <h3>Mossback</h3>
-                                <img class="prime-badge" src="../../assets/prime-star.png" alt="Prime">
-                            </header>
-                            <p class="player-dinosaur">Pachycephalosaurus</p>
-                            <div class="player-resources">
-                                <span class="resource">
-                                    <img src="../../assets/bones.png" alt="">
-                                    <span>25,300</span>
-                                </span>
-                                <span class="resource">
-                                    <img src="../../assets/meat.png" alt="">
-                                    <span>640</span>
-                                </span>
-                            </div>
-                            <p class="player-playtime">
-                                <img src="../../assets/playtime.png" alt="">
-                                <span>113h 52m</span>
-                            </p>
-                            <div class="player-stats">
-                                <div class="player-stat" title="Health">
-                                    <img src="../../assets/health.png" alt="">
-                                    <span class="stat-label">Health</span>
-                                    <div class="stat-track health" role="progressbar" aria-label="Health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="45.7"><span style="width: 45.7%"></span></div>
-                                    <span class="stat-value">45.7%</span>
-                                </div>
-                                <div class="player-stat" title="Stamina">
-                                    <img src="../../assets/stamina.png" alt="">
-                                    <span class="stat-label">Stamina</span>
-                                    <div class="stat-track stamina" role="progressbar" aria-label="Stamina" aria-valuemin="0" aria-valuemax="100" aria-valuenow="91.2"><span style="width: 91.2%"></span></div>
-                                    <span class="stat-value">91.2%</span>
-                                </div>
-                                <div class="player-stat" title="Hunger">
-                                    <img src="../../assets/food.png" alt="">
-                                    <span class="stat-label">Hunger</span>
-                                    <div class="stat-track hunger" role="progressbar" aria-label="Hunger" aria-valuemin="0" aria-valuemax="100" aria-valuenow="78.6"><span style="width: 78.6%"></span></div>
-                                    <span class="stat-value">78.6%</span>
-                                </div>
-                                <div class="player-stat" title="Thirst">
-                                    <img src="../../assets/water.png" alt="">
-                                    <span class="stat-label">Thirst</span>
-                                    <div class="stat-track thirst" role="progressbar" aria-label="Thirst" aria-valuemin="0" aria-valuemax="100" aria-valuenow="59.4"><span style="width: 59.4%"></span></div>
-                                    <span class="stat-value">59.4%</span>
-                                </div>
-                                <div class="player-stat" title="Growth">
-                                    <img src="../../assets/growth.png" alt="">
-                                    <span class="stat-label">Growth</span>
-                                    <div class="stat-track growth" role="progressbar" aria-label="Growth" aria-valuemin="0" aria-valuemax="100" aria-valuenow="71.0"><span style="width: 71.0%"></span></div>
-                                    <span class="stat-value">71.0%</span>
-                                </div>
-                            </div>
-                            <div class="player-actions">
-                                <button class="player-button stp-button" type="button">STP</button>
-                                <button class="player-button atp-button" type="button" disabled>ATP</button>
-                            </div>
-                        </article>
                     </div>
+                </section>
+
+                <section class="panel-content skins-panel" id="skins-panel">
+                    <h2>Skins</h2>
+                    <label class="skin-preset-label" for="skin-preset-select">Saved skin</label>
+                    <div class="skin-preset-controls">
+                        <select id="skin-preset-select" disabled>
+                            <option value="">Loading skin presets…</option>
+                        </select>
+                        <button class="skin-secondary-button" id="refresh-skin-presets" type="button">
+                            Refresh
+                        </button>
+                    </div>
+
+                    <fieldset class="skin-gender-group">
+                        <legend>Gender</legend>
+                        <label class="skin-gender-option">
+                            <input type="radio" name="skin-gender" value="female" checked>
+                            <span>Female</span>
+                        </label>
+                        <label class="skin-gender-option">
+                            <input type="radio" name="skin-gender" value="male">
+                            <span>Male</span>
+                        </label>
+                    </fieldset>
+
+                    <button class="skin-apply-button" id="apply-skin" type="button" disabled>
+                        Apply
+                    </button>
+                    <p class="skin-status" id="skin-status" aria-live="polite"></p>
+                </section>
+
+                <section class="panel-content cooldowns-panel" id="cooldowns-panel">
+                    <h2>Cooldowns</h2>
+                    <p class="cooldowns-updated" id="cooldowns-updated">
+                        Cooldown data not fetched yet.
+                    </p>
+                    <div class="cooldown-list" id="cooldown-list"></div>
                 </section>
 
                 <section class="panel-content" id="settings-panel">
@@ -292,6 +288,7 @@
         </main>
     </div>
 
+    <script src="../services/skin-presets.js"></script>
     <script src="./renderer.js"></script>
 </body>
 

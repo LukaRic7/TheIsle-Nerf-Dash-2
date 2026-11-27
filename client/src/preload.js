@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('settingsAPI', {
 
 contextBridge.exposeInMainWorld('playerServerAPI', {
     getState: () => ipcRenderer.invoke('player-server:get-state'),
+    storeDino: () => ipcRenderer.invoke('player-server:store-dino'),
     onStatus: callback => {
         const listener = (_event, status) => callback(status);
         ipcRenderer.on('player-server:status', listener);
@@ -22,5 +23,60 @@ contextBridge.exposeInMainWorld('playerServerAPI', {
         const listener = (_event, datapool) => callback(datapool);
         ipcRenderer.on('player-server:datapool', listener);
         return () => ipcRenderer.removeListener('player-server:datapool', listener);
+    },
+    onCombatEvent: callback => {
+        const listener = (_event, combatEvent) => callback(combatEvent);
+        ipcRenderer.on('player-server:combat-event', listener);
+        return () => ipcRenderer.removeListener('player-server:combat-event', listener);
+    }
+});
+
+contextBridge.exposeInMainWorld('mapAPI', {
+    getHeatmapPositions: () => ipcRenderer.invoke('map:get-heatmap-positions'),
+    getPointsOfInterest: () => ipcRenderer.invoke('map:get-points-of-interest'),
+    onHeatmapPositions: callback => {
+        const listener = (_event, positions) => callback(positions);
+        ipcRenderer.on('map:heatmap-positions', listener);
+        return () => ipcRenderer.removeListener('map:heatmap-positions', listener);
+    }
+});
+
+contextBridge.exposeInMainWorld('friendsAPI', {
+    getState: () => ipcRenderer.invoke('friends:get-state'),
+    sendTeleport: discordId => ipcRenderer.invoke('friends:send-teleport', discordId),
+    acceptTeleport: requestId => ipcRenderer.invoke('friends:accept-teleport', requestId),
+    onUpdate: callback => {
+        const listener = (_event, state) => callback(state);
+        ipcRenderer.on('friends:update', listener);
+        return () => ipcRenderer.removeListener('friends:update', listener);
+    }
+});
+
+contextBridge.exposeInMainWorld('skinsAPI', {
+    getPresets: () => ipcRenderer.invoke('skins:get-presets'),
+    refreshPresets: () => ipcRenderer.invoke('skins:refresh-presets'),
+    applySkin: skin => ipcRenderer.invoke('skins:apply', skin),
+    onPresets: callback => {
+        const listener = (_event, presets) => callback(presets);
+        ipcRenderer.on('skins:presets', listener);
+        return () => ipcRenderer.removeListener('skins:presets', listener);
+    }
+});
+
+contextBridge.exposeInMainWorld('populationAPI', {
+    getState: () => ipcRenderer.invoke('population:get-state'),
+    onUpdate: callback => {
+        const listener = (_event, state) => callback(state);
+        ipcRenderer.on('population:update', listener);
+        return () => ipcRenderer.removeListener('population:update', listener);
+    }
+});
+
+contextBridge.exposeInMainWorld('cooldownsAPI', {
+    getState: () => ipcRenderer.invoke('cooldowns:get-state'),
+    onUpdate: callback => {
+        const listener = (_event, state) => callback(state);
+        ipcRenderer.on('cooldowns:update', listener);
+        return () => ipcRenderer.removeListener('cooldowns:update', listener);
     }
 });

@@ -47,6 +47,26 @@ const path = require('path');
 
 const VERSION = '2.0';
 const COOKIE_FILE = path.join(__dirname, '..', 'config', 'environment', 'COOKIE');
+const FRIENDS_ALIAS_FILE = path.join(
+    __dirname,
+    '..',
+    'config',
+    'environment',
+    'friends-alias.json'
+);
+const POINTS_OF_INTEREST_FILE = path.join(
+    __dirname,
+    '..',
+    'config',
+    'environment',
+    'points-of-interest.json'
+);
+const POPULATION_LIMITS_FILE = path.join(
+    __dirname,
+    '..',
+    'config',
+    'population-limits.json'
+);
 const PLAYER_SERVER_CONFIG_FILE = path.join(
     __dirname,
     '..',
@@ -55,12 +75,39 @@ const PLAYER_SERVER_CONFIG_FILE = path.join(
     'player-server.json'
 );
 const PLAYER_DATA_REFRESH_INTERVAL_MS = 15_000;
+const HEATMAP_REFRESH_INTERVAL_MS = 60_000;
+const FRIENDS_REFRESH_INTERVAL_MS = 30_000;
+const POPULATION_REFRESH_INTERVAL_MS = 60_000;
 
 const nerfApiStore = new NerfApiStore();
 let playerServerClient = null;
 let playerDataRefreshTimer = null;
+let heatmapRefreshTimer = null;
+let friendsRefreshTimer = null;
+let populationRefreshTimer = null;
 let playerDataWarningShown = false;
 let latestDatapool = {};
+let latestCombatEvent = null;
+let latestHeatmapPositions = [];
+let latestPointsOfInterest = {};
+let latestSkinPresets = null;
+let latestFriendAliases = {};
+let latestFriendsState = {
+    friends: {},
+    pendingTeleports: [],
+    fetchedAt: null,
+    aliases: {}
+};
+let latestPopulationLimits = {};
+let latestPopulationState = {
+    populations: {},
+    limits: {},
+    updatedAt: null
+};
+let latestCooldownState = {
+    cooldowns: {},
+    updatedAt: null
+};
 let latestPlayerServerStatus = {
     state: 'starting',
     color: null,
@@ -81,11 +128,71 @@ function publishDatapool(datapool) {
     }
 }
 
+function publishCombatEvent(combatEvent) {
+    latestCombatEvent = combatEvent;
+    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) {
+        mainWindow.webContents.send('player-server:combat-event', combatEvent);
+    }
+}
+
+function publishHeatmapPositions(positions) {
+    latestHeatmapPositions = positions;
+    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) {
+        mainWindow.webContents.send('map:heatmap-positions', positions);
+    }
+}
+
+function publishFriendsState(state) {
+    latestFriendsState = state;
+    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) {
+        mainWindow.webContents.send('friends:update', state);
+    }
+}
+
+function publishSkinPresets(presets) {
+    latestSkinPresets = presets;
+    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) {
+        mainWindow.webContents.send('skins:presets', presets);
+    }
+}
+
+function publishPopulationState(state) {
+    latestPopulationState = state;
+    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) {
+        mainWindow.webContents.send('population:update', state);
+    }
+}
+
+function publishCooldownState(cooldowns, updatedAt) {
+    latestCooldownState = { cooldowns, updatedAt };
+    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) {
+        mainWindow.webContents.send('cooldowns:update', latestCooldownState);
+    }
+}
+
+function publishMiscInformation(miscInformation) {
+    publishSkinPresets(miscInformation.skinPresets ?? null);
+    publishCooldownState(
+        miscInformation.cooldowns ?? {},
+        nerfApiStore.getRefreshTimestamps().miscInformation || null
+    );
+}
+
 async function refreshPlayerData() {
-    await Promise.all([
+    const [, , combatEventUpdated] = await Promise.all([
         nerfApiStore.refreshPlaytimeAndLevel(),
-        nerfApiStore.refreshMiscInformation()
+        nerfApiStore.refreshMiscInformation(),
+        nerfApiStore.refreshLatestCombatEvent()
     ]);
+
+    if (combatEventUpdated) {
+        publishCombatEvent(nerfApiStore.getLatestCombatEvent());
+    }
+
+    const miscInformation = nerfApiStore.getMiscInformation();
+    if (miscInformation) {
+        publishMiscInformation(miscInformation);
+    }
 
     const { data, invalidFields } = normalizePlayerData(
         nerfApiStore.getPlaytimeAndLevel(),
@@ -103,6 +210,38 @@ async function refreshPlayerData() {
 
     playerDataWarningShown = false;
     playerServerClient?.setData(data);
+}
+
+async function refreshHeatmapPositions() {
+    const updated = await nerfApiStore.refreshHeatmapPositions();
+    if (updated) {
+        publishHeatmapPositions(nerfApiStore.getHeatmapPositions());
+    }
+}
+
+async function refreshFriendsData() {
+    await Promise.all([
+        nerfApiStore.refreshFriendsList(),
+        nerfApiStore.refreshPendingTeleportRequests()
+    ]);
+
+    publishFriendsState({
+        friends: nerfApiStore.getFriendsList() || {},
+        pendingTeleports: nerfApiStore.getPendingTeleportRequests() || [],
+        fetchedAt: nerfApiStore.getRefreshTimestamps().friendsList || null,
+        aliases: latestFriendAliases
+    });
+}
+
+async function refreshPopulationData() {
+    const updated = await nerfApiStore.refreshPopulation();
+    if (!updated) return;
+
+    publishPopulationState({
+        populations: nerfApiStore.getPopulation() || {},
+        limits: latestPopulationLimits,
+        updatedAt: nerfApiStore.getRefreshTimestamps().population || null
+    });
 }
 
 async function startPlayerServer() {
@@ -124,6 +263,63 @@ async function startPlayerServer() {
     }
 }
 
+async function loadFriendsAliases() {
+    let aliasesText;
+    try {
+        aliasesText = await fs.readFile(FRIENDS_ALIAS_FILE, 'utf8');
+    } catch (error) {
+        if (error.code === 'ENOENT') {
+            console.warn(`Friends alias file not found: ${FRIENDS_ALIAS_FILE}`);
+            return {};
+        }
+        throw error;
+    }
+
+    const aliases = JSON.parse(aliasesText);
+    if (!aliases || typeof aliases !== 'object' || Array.isArray(aliases)) {
+        throw new TypeError('Friends alias file must contain an object of username-to-alias entries.');
+    }
+
+    return Object.fromEntries(Object.entries(aliases).map(([username, alias]) => {
+        if (!username.trim() || typeof alias !== 'string' || !alias.trim()) {
+            throw new TypeError('Friends aliases must have non-empty usernames and alias values.');
+        }
+        return [username.trim().toLowerCase(), alias.trim()];
+    }));
+}
+
+async function loadPopulationLimits() {
+    const limits = JSON.parse(await fs.readFile(POPULATION_LIMITS_FILE, 'utf8'));
+    if (!limits || typeof limits !== 'object' || Array.isArray(limits)) {
+        throw new TypeError('Population limits file must contain a species-to-limit object.');
+    }
+
+    return Object.fromEntries(Object.entries(limits).map(([species, limit]) => {
+        if (!species.trim() || typeof limit !== 'number'
+            || !Number.isFinite(limit) || limit < 0) {
+            throw new TypeError('Population limits must have species names and non-negative numeric limits.');
+        }
+        return [species, limit];
+    }));
+}
+
+async function loadPointsOfInterest() {
+    const pointsOfInterest = JSON.parse(await fs.readFile(POINTS_OF_INTEREST_FILE, 'utf8'));
+    if (!pointsOfInterest || typeof pointsOfInterest !== 'object'
+        || Array.isArray(pointsOfInterest)) {
+        throw new TypeError('Points of interest file must contain a name-to-coordinate object.');
+    }
+
+    return Object.fromEntries(Object.entries(pointsOfInterest).map(([name, coordinates]) => {
+        if (!name.trim() || !coordinates || typeof coordinates !== 'object'
+            || Array.isArray(coordinates)
+            || !Number.isFinite(coordinates.x) || !Number.isFinite(coordinates.y)) {
+            throw new TypeError('Points of interest must have names and finite x/y coordinates.');
+        }
+        return [name.trim(), { x: coordinates.x, y: coordinates.y }];
+    }));
+}
+
 ipcMain.handle('settings:update-cookie', async (_event, cookie) => {
     if (typeof cookie !== 'string' || !cookie.trim()) {
         throw new TypeError('Cookie must not be empty.');
@@ -132,6 +328,8 @@ ipcMain.handle('settings:update-cookie', async (_event, cookie) => {
     await fs.writeFile(COOKIE_FILE, `${cookie.trim()}\n`, 'utf8');
     await nerfApiStore.initialize();
     await refreshPlayerData();
+    await refreshFriendsData();
+    await refreshPopulationData();
 });
 
 ipcMain.handle('settings:get-api-request-count', () => {
@@ -147,8 +345,78 @@ ipcMain.handle('settings:get-latest-status', () => {
 
 ipcMain.handle('player-server:get-state', () => ({
     status: latestPlayerServerStatus,
-    datapool: latestDatapool
+    datapool: latestDatapool,
+    latestCombatEvent
 }));
+
+ipcMain.handle('map:get-heatmap-positions', () => latestHeatmapPositions);
+
+ipcMain.handle('map:get-points-of-interest', () => latestPointsOfInterest);
+
+ipcMain.handle('friends:get-state', () => latestFriendsState);
+
+ipcMain.handle('population:get-state', () => latestPopulationState);
+
+ipcMain.handle('cooldowns:get-state', () => latestCooldownState);
+
+ipcMain.handle('player-server:store-dino', () => nerfApiStore.storeDino());
+
+ipcMain.handle('skins:get-presets', () => latestSkinPresets);
+
+ipcMain.handle('skins:refresh-presets', async () => {
+    const refreshed = await nerfApiStore.refreshMiscInformation();
+    if (!refreshed) {
+        throw new Error('Failed to refresh skin presets from the Nerf API.');
+    }
+
+    const miscInformation = nerfApiStore.getMiscInformation();
+    if (!miscInformation) {
+        throw new Error('Skin preset data is unavailable.');
+    }
+
+    const presets = miscInformation.skinPresets ?? null;
+    publishMiscInformation(miscInformation);
+    return presets;
+});
+
+ipcMain.handle('skins:apply', (_event, skin) => {
+    if (!skin || typeof skin !== 'object'
+        || typeof skin.isMale !== 'boolean'
+        || (typeof skin.pattern !== 'string' && typeof skin.pattern !== 'number')
+        || (typeof skin.variation !== 'string' && typeof skin.variation !== 'number')
+        || !skin.colors || typeof skin.colors !== 'object' || Array.isArray(skin.colors)
+        || Object.keys(skin.colors).length === 0) {
+        throw new TypeError('Skin application data is invalid.');
+    }
+    return nerfApiStore.applySkin(
+        skin.isMale,
+        skin.pattern,
+        skin.variation,
+        skin.colors
+    );
+});
+
+ipcMain.handle('friends:send-teleport', (_event, discordId) => {
+    if (typeof discordId !== 'string' || !discordId.trim()) {
+        throw new TypeError('A friend Discord ID is required.');
+    }
+    return nerfApiStore.sendTeleportRequest(discordId);
+});
+
+ipcMain.handle('friends:accept-teleport', async (_event, requestId) => {
+    if (typeof requestId !== 'string' || !requestId.trim()) {
+        throw new TypeError('A teleport request ID is required.');
+    }
+
+    const pendingRequests = nerfApiStore.getPendingTeleportRequests() || [];
+    if (!pendingRequests.some(request => request.request_id === requestId)) {
+        throw new Error('The teleport request is no longer pending.');
+    }
+
+    const response = await nerfApiStore.acceptTeleportRequest(requestId);
+    await refreshFriendsData();
+    return response;
+});
 
 function createWindow() {
     mainWindow = new BrowserWindow({
@@ -183,6 +451,23 @@ function createWindow() {
 }
 
 app.whenReady().then(async () => {
+    try {
+        latestFriendAliases = await loadFriendsAliases();
+    } catch (error) {
+        console.error('Failed to load friends aliases:', error);
+    }
+    latestFriendsState.aliases = latestFriendAliases;
+    try {
+        latestPointsOfInterest = await loadPointsOfInterest();
+    } catch (error) {
+        console.error('Failed to load points of interest:', error);
+    }
+    try {
+        latestPopulationLimits = await loadPopulationLimits();
+    } catch (error) {
+        console.error('Failed to load population limits:', error);
+    }
+    latestPopulationState.limits = latestPopulationLimits;
     createWindow();
 
     app.on('activate', () => {
@@ -194,15 +479,36 @@ app.whenReady().then(async () => {
     await startPlayerServer();
     await nerfApiStore.initialize();
     await refreshPlayerData();
+    await refreshHeatmapPositions();
+    await refreshFriendsData();
+    await refreshPopulationData();
     playerDataRefreshTimer = setInterval(() => {
         refreshPlayerData().catch(error => {
             console.error('Failed to refresh player data:', error);
         });
     }, PLAYER_DATA_REFRESH_INTERVAL_MS);
+    heatmapRefreshTimer = setInterval(() => {
+        refreshHeatmapPositions().catch(error => {
+            console.error('Failed to refresh heatmap positions:', error);
+        });
+    }, HEATMAP_REFRESH_INTERVAL_MS);
+    friendsRefreshTimer = setInterval(() => {
+        refreshFriendsData().catch(error => {
+            console.error('Failed to refresh friends:', error);
+        });
+    }, FRIENDS_REFRESH_INTERVAL_MS);
+    populationRefreshTimer = setInterval(() => {
+        refreshPopulationData().catch(error => {
+            console.error('Failed to refresh population:', error);
+        });
+    }, POPULATION_REFRESH_INTERVAL_MS);
 });
 
 app.on('before-quit', () => {
     clearInterval(playerDataRefreshTimer);
+    clearInterval(heatmapRefreshTimer);
+    clearInterval(friendsRefreshTimer);
+    clearInterval(populationRefreshTimer);
     playerServerClient?.close();
 });
 

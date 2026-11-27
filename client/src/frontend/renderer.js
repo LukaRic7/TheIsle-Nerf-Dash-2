@@ -11,13 +11,48 @@ const statusMessageElement = document.getElementById('status-message');
 let latestStatusSequence = -1;
 const playerGrid = document.getElementById('player-grid');
 const playerServerStatusElement = document.getElementById('player-server-status');
+const mapContainer = document.querySelector('.map-container');
+const mapViewport = document.getElementById('map-viewport');
 const mapOverlay = document.getElementById('map-overlay');
+const pointsOfInterestOverlay = document.getElementById('poi-overlay');
+const mapDataCanvas = document.getElementById('map-data-overlay');
+const mapCanvasContext = mapDataCanvas.getContext('2d');
+const mapDotCanvas = document.getElementById('map-dot-overlay');
+const mapDotCanvasContext = mapDotCanvas.getContext('2d');
+const mapModeRadios = document.querySelectorAll('input[name="map-mode"]');
+const showMapOverlayInput = document.getElementById('show-map-overlay');
+const showPointsOfInterestInput = document.getElementById('show-points-of-interest');
+const mapLayerInputs = document.querySelectorAll('[data-map-layer]');
+const onlineFriendsListElement = document.getElementById('online-friends-list');
+const offlineFriendsListElement = document.getElementById('offline-friends-list');
+const friendsActionStatusElement = document.getElementById('friends-action-status');
+const friendsFetchAgeElement = document.getElementById('friends-fetch-age');
+const populationUpdatedElement = document.getElementById('population-updated');
+const populationLists = {
+    carnivore: document.getElementById('carnivore-populations'),
+    herbivore: document.getElementById('herbivore-populations'),
+    omnivore: document.getElementById('omnivore-populations')
+};
+const populationTotalElements = {
+    carnivore: document.getElementById('population-carnivore-total'),
+    herbivore: document.getElementById('population-herbivore-total'),
+    omnivore: document.getElementById('population-omnivore-total')
+};
+const totalPopulationElement = document.getElementById('population-total');
+const cooldownListElement = document.getElementById('cooldown-list');
+const cooldownsUpdatedElement = document.getElementById('cooldowns-updated');
+const skinPresetSelect = document.getElementById('skin-preset-select');
+const refreshSkinPresetsButton = document.getElementById('refresh-skin-presets');
+const applySkinButton = document.getElementById('apply-skin');
+const skinGenderRadios = document.querySelectorAll('input[name="skin-gender"]');
+const skinStatusElement = document.getElementById('skin-status');
+const skinPresetUtils = window.skinPresetUtils;
 
 const MAP_BOUNDS = {
-    minX: -502000,
-    maxX: 602000,
     minY: -607000,
-    maxY: 512000
+    maxY: 512000,
+    minX: -502000,
+    maxX: 602000
 };
 
 const playerStats = [
@@ -28,8 +63,76 @@ const playerStats = [
     { key: 'growth', label: 'Growth', image: 'growth.png' }
 ];
 
+const populationSpecies = {
+    carnivore: [
+        'Tyrannosaurus',
+        'Allosaurus',
+        'Deinosuchus',
+        'Ceratosaurus',
+        'Carnotaurus',
+        'Dilophosaurus',
+        'Omniraptor',
+        'Austroraptor',
+        'Herrerasaurus',
+        'Troodon',
+        'Pteranodon'
+    ],
+    herbivore: [
+        'Stegosaurus',
+        'Triceratops',
+        'Diabloceratops',
+        'Maiasaurua',
+        'Tenontosaurus',
+        'Pachycephalosaurus',
+        'Dryosaurus',
+        'Hypsilophodon',
+        'Kentrosaurus'
+    ],
+    omnivore: [
+        'Beipiaosaurus',
+        'Gallimimus',
+        'Oviraptor'
+    ]
+};
+
+const cooldownDefinitions = [
+    { key: 'skin', label: 'Skin change' },
+    { key: 'teleport', label: 'Teleport' },
+    { key: 'park', label: 'Park dinosaur' },
+    { key: 'redeem', label: 'Redeem' },
+    { key: 'slay', label: 'Slay' }
+];
+
 let currentDatapool = {};
 let ownColor = null;
+let latestCombatEvent = null;
+let receivedCombatEventUpdate = false;
+let pointsOfInterest = {};
+let showPointsOfInterest = false;
+let heatmapSnapshots = [];
+let selectedMapMode = 'diffed';
+let showMapOverlay = true;
+let receivedHeatmapUpdate = false;
+let mapZoom = 1;
+let mapPanX = 0;
+let mapPanY = 0;
+let activePointerId = null;
+let lastPointerX = 0;
+let lastPointerY = 0;
+let mapRenderScheduled = false;
+let currentFriends = {};
+let friendAliases = {};
+let pendingTeleportRequests = [];
+let receivedFriendsUpdate = false;
+let friendsFetchedAt = null;
+let currentPopulations = {};
+let populationLimits = {};
+let receivedPopulationUpdate = false;
+let currentCooldowns = {};
+let cooldownsUpdatedAt = null;
+let receivedCooldownUpdate = false;
+let skinPresets = [];
+let receivedSkinPresets = false;
 
 function createElement(tag, className, text) {
     const element = document.createElement(tag);
@@ -75,6 +178,74 @@ function renderStat(data, definition) {
     return stat;
 }
 
+function formatCombatEvent(event) {
+    if (!event || typeof event !== 'object' || Array.isArray(event)) {
+        return { message: 'No recent combat event.', type: null };
+    }
+
+    const formatDinosaur = (dinosaur, growth) => {
+        const name = typeof dinosaur === 'string' && dinosaur.trim()
+            ? dinosaur.trim()
+            : 'Unknown dinosaur';
+        const percent = growth == null ? null : Number(growth);
+        return `${name}${Number.isFinite(percent) ? ` (${percent}%)` : ''}`;
+    };
+
+    let message;
+    let type = null;
+    if (event.type === 'kill') {
+        message = `Killed ${formatDinosaur(event.otherDino, event.otherGrowth)} as `
+            + formatDinosaur(event.playerDino, event.playerGrowth);
+        type = 'kill';
+    } else if (event.type === 'death' && event.otherIsNaturalCause === true) {
+        message = `Died to Natural causes as ${formatDinosaur(
+            event.playerDino,
+            event.playerGrowth
+        )}`;
+        type = 'death';
+    } else if (event.type === 'death') {
+        message = `Died to ${formatDinosaur(event.otherDino, event.otherGrowth)} as `
+            + formatDinosaur(event.playerDino, event.playerGrowth);
+        type = 'death';
+    } else {
+        return { message: 'Latest combat event unavailable.', type: null };
+    }
+
+    const timeAgo = formatCombatEventAge(event.timestamp);
+    if (timeAgo) message += ` (${timeAgo})`;
+    return { message, type };
+}
+
+function formatCombatEventAge(timestamp) {
+    const timestampMs = typeof timestamp === 'number'
+        ? (timestamp < 100_000_000_000 ? timestamp * 1000 : timestamp)
+        : Date.parse(timestamp);
+    if (!Number.isFinite(timestampMs)) return null;
+
+    const elapsedSeconds = Math.max(0, Math.floor((Date.now() - timestampMs) / 1000));
+    if (elapsedSeconds >= 3600) return `${Math.floor(elapsedSeconds / 3600)}h ago`;
+    if (elapsedSeconds >= 60) return `${Math.floor(elapsedSeconds / 60)}m ago`;
+    return `${elapsedSeconds}s ago`;
+}
+
+function renderCombatEvent() {
+    const event = formatCombatEvent(latestCombatEvent);
+    const element = createElement('span', 'combat-event', event.message);
+    if (event.type) element.classList.add(`is-${event.type}`);
+    element.dataset.latestCombatEvent = 'true';
+    element.title = event.message;
+    return element;
+}
+
+function updateCombatEventAge() {
+    const element = document.querySelector('.combat-event[data-latest-combat-event="true"]');
+    if (!element) return;
+
+    const event = formatCombatEvent(latestCombatEvent);
+    element.textContent = event.message;
+    element.title = event.message;
+}
+
 function renderPlayer(color, data) {
     const card = createElement('article', 'player-card');
     if (color === ownColor) card.classList.add('is-self');
@@ -83,7 +254,7 @@ function renderPlayer(color, data) {
     const header = createElement('header', 'player-card-header');
     const dot = createElement('span', 'player-color-dot');
     dot.setAttribute('aria-label', 'Player color');
-    const username = createElement('h3', '', data.username);
+    const username = createElement('h3', '', getDisplayName(data.username));
     header.append(dot, username);
 
     if (color === ownColor) {
@@ -99,6 +270,7 @@ function renderPlayer(color, data) {
 
     const dinosaur = createElement('p', 'player-dinosaur', data.current_dino);
     const resources = createElement('div', 'player-resources');
+    const resourceElements = [];
     for (const [image, amount] of [
         ['bones.png', data.bones],
         ['meat.png', data.meat]
@@ -108,7 +280,13 @@ function renderPlayer(color, data) {
         icon.src = `../../assets/${image}`;
         icon.alt = '';
         resource.append(icon, createElement('span', '', amount.toLocaleString()));
-        resources.append(resource);
+        resourceElements.push(resource);
+    }
+    if (color === ownColor) {
+        resources.classList.add('has-combat-event');
+        resources.append(resourceElements[0], renderCombatEvent(), resourceElements[1]);
+    } else {
+        resources.append(...resourceElements);
     }
 
     const playtime = createElement('p', 'player-playtime');
@@ -126,12 +304,48 @@ function renderPlayer(color, data) {
     }
 
     card.append(header, dinosaur, resources, playtime, stats);
+    if (color === ownColor) {
+        const actions = createElement('div', 'player-actions');
+        const parkButton = createElement(
+            'button',
+            'player-action-button',
+            'Park Dinosaur'
+        );
+        parkButton.type = 'button';
+        const actionStatus = createElement('span', 'player-action-status');
+        actionStatus.setAttribute('aria-live', 'polite');
+        parkButton.addEventListener('click', () => {
+            storeOwnDinosaur(parkButton, actionStatus);
+        });
+        actions.append(parkButton, actionStatus);
+        card.append(actions);
+    }
     return card;
+}
+
+async function storeOwnDinosaur(button, status) {
+    button.disabled = true;
+    status.textContent = 'Saving dinosaur…';
+    status.dataset.state = '';
+    try {
+        const response = await window.playerServerAPI.storeDino();
+        if (response?.error || response?.success === false) {
+            throw new Error(response.error || response.message || 'Could not park dinosaur.');
+        }
+        status.textContent = response?.message || 'Dinosaur parked.';
+        status.dataset.state = 'success';
+    } catch (error) {
+        console.error('Failed to park dinosaur:', error);
+        status.textContent = error.message;
+        status.dataset.state = 'error';
+    } finally {
+        button.disabled = false;
+    }
 }
 
 function renderDatapool() {
     playerGrid.replaceChildren();
-    mapOverlay.replaceChildren();
+    renderMapPlayerLocations();
     const players = Object.entries(currentDatapool)
         .filter(([color]) => /^#[0-9a-f]{6}$/i.test(color));
 
@@ -146,7 +360,55 @@ function renderDatapool() {
 
     for (const [color, data] of players) {
         playerGrid.append(renderPlayer(color, data));
+    }
+}
+
+function getMapScreenPosition(x, y) {
+    const mapX = (x - MAP_BOUNDS.minX) / (MAP_BOUNDS.maxX - MAP_BOUNDS.minX);
+    const mapY = (y - MAP_BOUNDS.minY) / (MAP_BOUNDS.maxY - MAP_BOUNDS.minY);
+    return {
+        x: mapContainer.clientWidth / 2
+            + mapPanX
+            + (mapX - 0.5) * mapViewport.offsetWidth * mapZoom,
+        y: mapContainer.clientHeight / 2
+            + mapPanY
+            + (mapY - 0.5) * mapViewport.offsetHeight * mapZoom
+    };
+}
+
+function renderMapPlayerLocations() {
+    mapOverlay.replaceChildren();
+    const players = Object.entries(currentDatapool)
+        .filter(([color]) => /^#[0-9a-f]{6}$/i.test(color));
+    for (const [color, data] of players) {
         renderPlayerLocation(color, data);
+    }
+}
+
+function renderPointsOfInterest() {
+    pointsOfInterestOverlay.replaceChildren();
+    if (!showPointsOfInterest) return;
+
+    for (const [name, location] of Object.entries(pointsOfInterest)) {
+        const x = location?.x;
+        const y = location?.y;
+        if (!Number.isFinite(x) || !Number.isFinite(y)
+            || x < MAP_BOUNDS.minX || x > MAP_BOUNDS.maxX
+            || y < MAP_BOUNDS.minY || y > MAP_BOUNDS.maxY) {
+            continue;
+        }
+
+        const marker = createElement('div', 'poi-marker');
+        const label = createElement('span', 'poi-name', name);
+        const dot = createElement('span', 'poi-dot');
+        const position = getMapScreenPosition(x, y);
+        marker.style.left = `${position.x}px`;
+        marker.style.top = `${position.y}px`;
+        marker.title = name;
+        marker.setAttribute('role', 'img');
+        marker.setAttribute('aria-label', `${name} point of interest`);
+        marker.append(label, dot);
+        pointsOfInterestOverlay.append(marker);
     }
 }
 
@@ -160,13 +422,716 @@ function renderPlayerLocation(color, data) {
     }
 
     const dot = createElement('span', 'map-player-dot');
-    dot.style.left = `${((x - MAP_BOUNDS.minX) / (MAP_BOUNDS.maxX - MAP_BOUNDS.minX)) * 100}%`;
-    dot.style.top = `${((MAP_BOUNDS.maxY - y) / (MAP_BOUNDS.maxY - MAP_BOUNDS.minY)) * 100}%`;
+    const position = getMapScreenPosition(x, y);
+    dot.style.left = `${position.x}px`;
+    dot.style.top = `${position.y}px`;
     dot.style.setProperty('--player-color', color);
     dot.title = `${data.username} location`;
     dot.setAttribute('aria-label', `${data.username} location`);
     mapOverlay.append(dot);
 }
+
+function isValidHeatmapPosition(position) {
+    return Number.isFinite(position?.x) && Number.isFinite(position?.y)
+        && position.x >= MAP_BOUNDS.minX && position.x <= MAP_BOUNDS.maxX
+        && position.y >= MAP_BOUNDS.minY && position.y <= MAP_BOUNDS.maxY;
+}
+
+function getDiffedPositions(previous, latest) {
+    const previousCounts = new Map();
+    for (const position of previous) {
+        if (!isValidHeatmapPosition(position)) continue;
+        const key = `${position.x},${position.y}`;
+        previousCounts.set(key, (previousCounts.get(key) || 0) + 1);
+    }
+
+    const diffedPositions = [];
+    for (const position of latest) {
+        if (!isValidHeatmapPosition(position)) continue;
+        const key = `${position.x},${position.y}`;
+        const previousCount = previousCounts.get(key) || 0;
+        if (previousCount > 0) {
+            previousCounts.set(key, previousCount - 1);
+        } else {
+            diffedPositions.push(position);
+        }
+    }
+    return diffedPositions;
+}
+
+function renderMapSamples() {
+    const width = mapDataCanvas.clientWidth;
+    const height = mapDataCanvas.clientHeight;
+    const dotWidth = mapDotCanvas.clientWidth;
+    const dotHeight = mapDotCanvas.clientHeight;
+    if (width === 0 || height === 0 || dotWidth === 0 || dotHeight === 0) return;
+
+    const pixelRatio = window.devicePixelRatio || 1;
+    const canvasWidth = Math.round(width * pixelRatio);
+    const canvasHeight = Math.round(height * pixelRatio);
+    const dotCanvasWidth = Math.round(dotWidth * pixelRatio);
+    const dotCanvasHeight = Math.round(dotHeight * pixelRatio);
+    if (mapDataCanvas.width !== canvasWidth || mapDataCanvas.height !== canvasHeight) {
+        mapDataCanvas.width = canvasWidth;
+        mapDataCanvas.height = canvasHeight;
+    }
+    if (mapDotCanvas.width !== dotCanvasWidth || mapDotCanvas.height !== dotCanvasHeight) {
+        mapDotCanvas.width = dotCanvasWidth;
+        mapDotCanvas.height = dotCanvasHeight;
+    }
+
+    mapCanvasContext.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+    mapCanvasContext.clearRect(0, 0, width, height);
+    mapDotCanvasContext.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+    mapDotCanvasContext.clearRect(0, 0, dotWidth, dotHeight);
+    if (!showMapOverlay || heatmapSnapshots.length === 0) return;
+
+    const latest = heatmapSnapshots[heatmapSnapshots.length - 1];
+    const previous = heatmapSnapshots.length > 1 ? heatmapSnapshots[0] : [];
+    const positions = selectedMapMode === 'diffed'
+        ? getDiffedPositions(previous, latest)
+        : latest.filter(isValidHeatmapPosition);
+
+    if (selectedMapMode === 'heatmap') {
+        const radius = 12;
+        for (const position of positions) {
+            const x = ((position.x - MAP_BOUNDS.minX)
+                / (MAP_BOUNDS.maxX - MAP_BOUNDS.minX)) * width;
+            const y = ((position.y - MAP_BOUNDS.minY)
+                / (MAP_BOUNDS.maxY - MAP_BOUNDS.minY)) * height;
+            const gradient = mapCanvasContext.createRadialGradient(
+                x, y, 0, x, y, radius
+            );
+            gradient.addColorStop(0, 'rgba(0, 0, 0, 0.005)');
+            gradient.addColorStop(0.6, 'rgba(0, 0, 0, 0.0025)');
+            gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
+            mapCanvasContext.fillStyle = gradient;
+            mapCanvasContext.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+        }
+        return;
+    }
+
+    const dotColor = selectedMapMode === 'diffed' ? '#ffd166' : '#67d5ff';
+    for (const position of positions) {
+        const mapX = (position.x - MAP_BOUNDS.minX)
+            / (MAP_BOUNDS.maxX - MAP_BOUNDS.minX);
+        const mapY = (position.y - MAP_BOUNDS.minY)
+            / (MAP_BOUNDS.maxY - MAP_BOUNDS.minY);
+        const x = dotWidth / 2 + mapPanX
+            + (mapX - 0.5) * mapViewport.offsetWidth * mapZoom;
+        const y = dotHeight / 2 + mapPanY
+            + (mapY - 0.5) * mapViewport.offsetHeight * mapZoom;
+        mapDotCanvasContext.beginPath();
+        mapDotCanvasContext.arc(x, y, 2.5, 0, Math.PI * 2);
+        mapDotCanvasContext.fillStyle = dotColor;
+        mapDotCanvasContext.fill();
+        mapDotCanvasContext.strokeStyle = 'rgba(20, 23, 28, 0.85)';
+        mapDotCanvasContext.lineWidth = 1;
+        mapDotCanvasContext.stroke();
+    }
+}
+
+function scheduleMapSampleRender() {
+    if (mapRenderScheduled) return;
+    mapRenderScheduled = true;
+    requestAnimationFrame(() => {
+        mapRenderScheduled = false;
+        renderMapSamples();
+    });
+}
+
+function constrainMapPan() {
+    const maxPanX = Math.max(
+        0,
+        (mapViewport.offsetWidth * mapZoom - mapContainer.clientWidth) / 2
+    );
+    const maxPanY = Math.max(
+        0,
+        (mapViewport.offsetHeight * mapZoom - mapContainer.clientHeight) / 2
+    );
+    mapPanX = Math.max(-maxPanX, Math.min(maxPanX, mapPanX));
+    mapPanY = Math.max(-maxPanY, Math.min(maxPanY, mapPanY));
+}
+
+function updateMapTransform() {
+    constrainMapPan();
+    mapViewport.style.setProperty('--map-zoom', mapZoom);
+    mapViewport.style.setProperty('--map-pan-x', `${mapPanX}px`);
+    mapViewport.style.setProperty('--map-pan-y', `${mapPanY}px`);
+    renderMapPlayerLocations();
+    renderPointsOfInterest();
+    scheduleMapSampleRender();
+}
+
+mapContainer.addEventListener('wheel', event => {
+    event.preventDefault();
+    const bounds = mapContainer.getBoundingClientRect();
+    const pointerX = event.clientX - (bounds.left + bounds.width / 2);
+    const pointerY = event.clientY - (bounds.top + bounds.height / 2);
+    const nextZoom = Math.max(1, Math.min(5, mapZoom * Math.exp(-event.deltaY * 0.001)));
+    if (nextZoom === mapZoom) return;
+
+    const mapPointX = (pointerX - mapPanX) / mapZoom;
+    const mapPointY = (pointerY - mapPanY) / mapZoom;
+    mapZoom = nextZoom;
+    mapPanX = pointerX - mapPointX * mapZoom;
+    mapPanY = pointerY - mapPointY * mapZoom;
+    updateMapTransform();
+}, { passive: false });
+
+mapContainer.addEventListener('pointerdown', event => {
+    if (event.button !== 0 || !event.isPrimary) return;
+    activePointerId = event.pointerId;
+    mapContainer.setPointerCapture(event.pointerId);
+    mapContainer.classList.add('is-panning');
+    lastPointerX = event.clientX;
+    lastPointerY = event.clientY;
+    event.preventDefault();
+});
+
+mapContainer.addEventListener('pointermove', event => {
+    if (event.pointerId !== activePointerId) return;
+    mapPanX += event.clientX - lastPointerX;
+    mapPanY += event.clientY - lastPointerY;
+    lastPointerX = event.clientX;
+    lastPointerY = event.clientY;
+    updateMapTransform();
+});
+
+function stopMapPan(event) {
+    if (event.pointerId !== activePointerId) return;
+    activePointerId = null;
+    mapContainer.classList.remove('is-panning');
+}
+
+mapContainer.addEventListener('pointerup', stopMapPan);
+mapContainer.addEventListener('pointercancel', stopMapPan);
+window.addEventListener('resize', updateMapTransform);
+
+function setHeatmapSnapshots(snapshots) {
+    if (!Array.isArray(snapshots) || snapshots.some(snapshot => !Array.isArray(snapshot))) {
+        console.error('Received invalid heatmap position snapshots.');
+        return;
+    }
+    heatmapSnapshots = snapshots.slice(-2);
+    renderMapSamples();
+}
+
+function setPointsOfInterest(points) {
+    if (!points || typeof points !== 'object' || Array.isArray(points)
+        || Object.entries(points).some(([name, location]) =>
+            !name.trim()
+            || !location || typeof location !== 'object' || Array.isArray(location)
+            || !Number.isFinite(location.x) || !Number.isFinite(location.y))) {
+        console.error('Received invalid points of interest.');
+        return;
+    }
+
+    pointsOfInterest = points;
+    renderPointsOfInterest();
+}
+
+mapModeRadios.forEach(radio => {
+    radio.addEventListener('change', () => {
+        if (!radio.checked) return;
+        selectedMapMode = radio.value;
+        renderMapSamples();
+    });
+});
+
+showMapOverlayInput.addEventListener('change', () => {
+    showMapOverlay = showMapOverlayInput.checked;
+    renderMapSamples();
+});
+
+showPointsOfInterestInput.addEventListener('change', () => {
+    showPointsOfInterest = showPointsOfInterestInput.checked;
+    renderPointsOfInterest();
+});
+
+mapLayerInputs.forEach(input => {
+    input.addEventListener('change', () => {
+        const layer = document.getElementById(input.dataset.mapLayer);
+        if (layer) layer.classList.toggle('is-visible', input.checked);
+    });
+});
+
+window.addEventListener('resize', renderMapSamples);
+
+function getFriendName(friend, discordId) {
+    const username = friend.discordUsername || friend.username || friend.name;
+    return username ? getDisplayName(username) : `Friend ${discordId}`;
+}
+
+function getDisplayName(username) {
+    if (typeof username !== 'string') return username;
+    return friendAliases[username.trim().toLowerCase()] || username;
+}
+
+function isFriendOnline(friend) {
+    return friend.online === true || friend.online === 1
+        || friend.online === '1' || friend.online === 'true';
+}
+
+function getOfflineTimestamp(friend) {
+    const value = friend.lastOnlineAt
+        ?? friend.lastOnline
+        ?? friend.lastSeenAt
+        ?? friend.lastSeen;
+    if (typeof value === 'number' && Number.isFinite(value)) {
+        return value < 1_000_000_000_000 ? value * 1000 : value;
+    }
+    if (typeof value !== 'string' || !value.trim()) return undefined;
+
+    const numericValue = Number(value);
+    if (Number.isFinite(numericValue)) {
+        return numericValue < 1_000_000_000_000
+            ? numericValue * 1000
+            : numericValue;
+    }
+    const parsedDate = Date.parse(value);
+    return Number.isFinite(parsedDate) ? parsedDate : undefined;
+}
+
+function formatOfflineDuration(friend) {
+    const lastOnline = getOfflineTimestamp(friend);
+    const totalMinutes = lastOnline === undefined
+        ? 0
+        : Math.max(0, Math.floor((Date.now() - lastOnline) / 60_000));
+    const days = Math.floor(totalMinutes / 1440);
+    const hours = Math.floor((totalMinutes % 1440) / 60);
+    const minutes = totalMinutes % 60;
+
+    if (days > 0) {
+        return `${days}d ${hours}h ${minutes}m`;
+    } else {
+        return `${hours}h ${minutes}m`;
+    }
+}
+
+function showFriendsActionStatus(message, state) {
+    friendsActionStatusElement.textContent = message;
+    friendsActionStatusElement.dataset.state = state;
+}
+
+async function sendTeleportToFriend(discordId, friendName, button) {
+    button.disabled = true;
+    try {
+        const response = await window.friendsAPI.sendTeleport(discordId);
+        if (response?.error || response?.success === false) {
+            throw new Error(response.error || response.message || 'Teleport request failed.');
+        }
+        showFriendsActionStatus(
+            response?.message || `Teleport request sent to ${friendName}.`,
+            'success'
+        );
+    } catch (error) {
+        console.error('Failed to send teleport request:', error);
+        showFriendsActionStatus(error.message, 'error');
+    } finally {
+        button.disabled = false;
+    }
+}
+
+async function acceptTeleportFromFriend(requestId, button) {
+    button.disabled = true;
+    try {
+        const response = await window.friendsAPI.acceptTeleport(requestId);
+        if (response?.error || response?.success === false) {
+            throw new Error(response.error || response.message || 'Teleport request failed.');
+        }
+        showFriendsActionStatus(
+            response?.message || 'Teleport request accepted.',
+            'success'
+        );
+    } catch (error) {
+        console.error('Failed to accept teleport request:', error);
+        showFriendsActionStatus(error.message, 'error');
+        button.disabled = false;
+    }
+}
+
+function createFriendCard(discordId, friend, online) {
+    const card = createElement('article', 'friend-card');
+    const details = createElement('div', 'friend-details');
+    const name = getFriendName(friend, discordId);
+    details.append(createElement('h4', 'friend-name', name));
+
+    if (online) {
+        details.append(createElement(
+            'p',
+            'friend-status',
+            friend.activeDino || 'Online'
+        ));
+        const actions = createElement('div', 'friend-actions');
+        const pendingRequest = pendingTeleportRequests.find(
+            request => request.discord_id === String(discordId)
+        );
+        const acceptButton = createElement(
+            'button',
+            'friend-action-button accept-teleport',
+            'Accept Teleport'
+        );
+        acceptButton.type = 'button';
+        acceptButton.disabled = !pendingRequest;
+        if (pendingRequest) {
+            acceptButton.addEventListener('click', () => {
+                acceptTeleportFromFriend(pendingRequest.request_id, acceptButton);
+            });
+        }
+
+        const sendButton = createElement(
+            'button',
+            'friend-action-button send-teleport',
+            'Send Teleport'
+        );
+        sendButton.type = 'button';
+        sendButton.addEventListener('click', () => {
+            sendTeleportToFriend(String(discordId), name, sendButton);
+        });
+        actions.append(acceptButton, sendButton);
+        card.append(details, actions);
+        return card;
+    }
+
+    details.append(createElement(
+        'p',
+        'friend-status',
+        `Offline for ${formatOfflineDuration(friend)}`
+    ));
+    card.append(details);
+    return card;
+}
+
+function renderFriends() {
+    onlineFriendsListElement.replaceChildren();
+    offlineFriendsListElement.replaceChildren();
+
+    const friends = Object.entries(currentFriends).filter(
+        ([, friend]) => friend && typeof friend === 'object' && !Array.isArray(friend)
+    );
+    const onlineFriends = friends.filter(([, friend]) => isFriendOnline(friend));
+    const offlineFriends = friends
+        .filter(([, friend]) => !isFriendOnline(friend))
+        .sort(([, first], [, second]) => {
+            const firstTimestamp = getOfflineTimestamp(first);
+            const secondTimestamp = getOfflineTimestamp(second);
+            if (firstTimestamp === undefined) return secondTimestamp === undefined
+                ? getFriendName(first, '').localeCompare(getFriendName(second, ''))
+                : 1;
+            if (secondTimestamp === undefined) return -1;
+            return secondTimestamp - firstTimestamp;
+        });
+
+    for (const [discordId, friend] of onlineFriends) {
+        onlineFriendsListElement.append(createFriendCard(discordId, friend, true));
+    }
+    for (const [discordId, friend] of offlineFriends) {
+        offlineFriendsListElement.append(createFriendCard(discordId, friend, false));
+    }
+
+    if (onlineFriendsListElement.childElementCount === 0) {
+        onlineFriendsListElement.append(createElement('p', 'friend-empty', 'No online friends.'));
+    }
+    if (offlineFriendsListElement.childElementCount === 0) {
+        offlineFriendsListElement.append(createElement('p', 'friend-empty', 'No offline friends.'));
+    }
+    renderFriendsFetchAge();
+}
+
+function renderFriendsFetchAge() {
+    const fetchedAt = Date.parse(friendsFetchedAt);
+    if (!Number.isFinite(fetchedAt)) {
+        friendsFetchAgeElement.textContent = 'Friends data not fetched yet.';
+        return;
+    }
+
+    const totalSeconds = Math.max(0, Math.floor((Date.now() - fetchedAt) / 1000));
+    const minutes = Math.floor(totalSeconds / 60);
+    const seconds = totalSeconds % 60;
+    friendsFetchAgeElement.textContent = `Friends data fetched ${minutes}m ${seconds}s ago.`;
+}
+
+function setFriendsState(state) {
+    if (!state || typeof state !== 'object' || Array.isArray(state)
+        || !state.friends || typeof state.friends !== 'object'
+        || !Array.isArray(state.pendingTeleports)
+        || !state.aliases || typeof state.aliases !== 'object' || Array.isArray(state.aliases)) {
+        console.error('Received invalid friends state.');
+        return;
+    }
+    const aliasesChanged = JSON.stringify(friendAliases) !== JSON.stringify(state.aliases);
+    currentFriends = state.friends;
+    friendAliases = state.aliases;
+    pendingTeleportRequests = state.pendingTeleports;
+    friendsFetchedAt = state.fetchedAt;
+    renderFriends();
+    if (aliasesChanged) renderDatapool();
+}
+
+function renderPopulation(updatedAt) {
+    const updatedTimestamp = Date.parse(updatedAt);
+    populationUpdatedElement.textContent = Number.isFinite(updatedTimestamp)
+        ? `Population data updated ${new Date(updatedTimestamp).toLocaleTimeString()}.`
+        : 'Population data not fetched yet.';
+    let totalPopulation = 0;
+
+    for (const [group, speciesNames] of Object.entries(populationSpecies)) {
+        const list = populationLists[group];
+        list.replaceChildren();
+
+        const species = speciesNames
+            .map(name => ({
+                name,
+                count: Number(currentPopulations[name]),
+                limit: populationLimits[name]
+            }))
+            .filter(entry => Number.isFinite(entry.count) && entry.count > 0)
+            .sort((first, second) => second.count - first.count
+                || first.name.localeCompare(second.name));
+        const groupTotal = species.reduce((total, entry) => total + entry.count, 0);
+        populationTotalElements[group].textContent = groupTotal.toLocaleString();
+        totalPopulation += groupTotal;
+
+        if (species.length === 0) {
+            list.append(createElement('p', 'population-empty', 'No current species.'));
+            continue;
+        }
+
+        for (const entry of species) {
+            const hasLimit = typeof entry.limit === 'number' && Number.isFinite(entry.limit);
+            const isOverLimit = hasLimit && entry.count > entry.limit;
+            const row = createElement(
+                'div',
+                `population-row${isOverLimit ? ' is-over-limit' : ''}`
+            );
+            const name = createElement('span', 'population-species', entry.name);
+            const count = createElement(
+                'span',
+                'population-count',
+                hasLimit
+                    ? `${entry.count.toLocaleString()} / ${entry.limit.toLocaleString()}`
+                    : entry.count.toLocaleString()
+            );
+            if (isOverLimit) row.setAttribute('aria-label', `${entry.name} is over its population limit.`);
+            row.append(name, count);
+            list.append(row);
+        }
+    }
+    totalPopulationElement.textContent = totalPopulation.toLocaleString();
+}
+
+function setPopulationState(state) {
+    if (!state || typeof state !== 'object' || Array.isArray(state)
+        || !state.populations || typeof state.populations !== 'object'
+        || Array.isArray(state.populations)
+        || !state.limits || typeof state.limits !== 'object'
+        || Array.isArray(state.limits)) {
+        console.error('Received invalid population state.');
+        return;
+    }
+
+    currentPopulations = state.populations;
+    populationLimits = state.limits;
+    renderPopulation(state.updatedAt);
+}
+
+function parseCooldownExpiry(value) {
+    if (typeof value === 'number' && Number.isFinite(value)) {
+        return value === 0 ? 0 : value < 100_000_000_000 ? value * 1000 : value;
+    }
+    if (typeof value !== 'string' || value.trim() === '') return null;
+
+    const numericValue = Number(value);
+    if (Number.isFinite(numericValue)) {
+        return numericValue === 0
+            ? 0
+            : numericValue < 100_000_000_000
+                ? numericValue * 1000
+                : numericValue;
+    }
+
+    const parsedDate = Date.parse(value);
+    return Number.isFinite(parsedDate) ? parsedDate : null;
+}
+
+function formatCooldownDuration(totalSeconds) {
+    const days = Math.floor(totalSeconds / 86_400);
+    const hours = Math.floor((totalSeconds % 86_400) / 3_600);
+    const minutes = Math.floor((totalSeconds % 3_600) / 60);
+    const seconds = totalSeconds % 60;
+    return `${days}d ${hours}h ${minutes}m ${seconds}s`;
+}
+
+function renderCooldowns() {
+    cooldownListElement.replaceChildren();
+
+    const updatedTimestamp = parseCooldownExpiry(cooldownsUpdatedAt);
+    cooldownsUpdatedElement.textContent = updatedTimestamp === null
+        ? 'Cooldown data not fetched yet.'
+        : `Cooldown data updated ${new Date(updatedTimestamp).toLocaleTimeString()}.`;
+
+    const now = Date.now();
+    for (const definition of cooldownDefinitions) {
+        const cooldownValue = currentCooldowns[definition.key];
+        const expiry = parseCooldownExpiry(cooldownValue);
+        const row = createElement('div', 'cooldown-row');
+        const name = createElement('span', 'cooldown-name', definition.label);
+        let stateClass = 'is-unavailable';
+        let statusText = 'Unavailable';
+
+        if (expiry !== null && expiry > now) {
+            stateClass = 'is-cooling-down';
+            statusText = `Ready in ${formatCooldownDuration(Math.ceil((expiry - now) / 1000))}`;
+        } else if (cooldownValue === null || expiry !== null) {
+            stateClass = 'is-ready';
+            statusText = 'Ready';
+        }
+
+        row.classList.add(stateClass);
+        const status = createElement('span', 'cooldown-status', statusText);
+        row.append(name, status);
+        cooldownListElement.append(row);
+    }
+}
+
+function setCooldownState(state) {
+    if (!state || typeof state !== 'object' || Array.isArray(state)
+        || !state.cooldowns || typeof state.cooldowns !== 'object'
+        || Array.isArray(state.cooldowns)) {
+        console.error('Received invalid cooldown state.');
+        return;
+    }
+
+    currentCooldowns = state.cooldowns;
+    cooldownsUpdatedAt = state.updatedAt;
+    renderCooldowns();
+}
+
+function setSkinStatus(message, state) {
+    skinStatusElement.textContent = message;
+    skinStatusElement.dataset.state = state || '';
+}
+
+function updateSkinApplyAvailability() {
+    const index = Number(skinPresetSelect.value);
+    const preset = skinPresets[index];
+    if (!preset) {
+        applySkinButton.disabled = true;
+        return;
+    }
+
+    try {
+        const applyData = skinPresetUtils.getSkinApplyData(preset);
+        applySkinButton.disabled = !applyData;
+        if (!applyData) {
+            setSkinStatus(
+                'The selected preset is missing pattern, variation, or color data.',
+                'error'
+            );
+        }
+    } catch (error) {
+        console.error('Failed to read selected skin preset:', error);
+        applySkinButton.disabled = true;
+        setSkinStatus(error.message, 'error');
+    }
+}
+
+function setSkinPresets(value) {
+    try {
+        skinPresets = skinPresetUtils.normalizeSkinPresets(value);
+    } catch (error) {
+        console.error('Received invalid skin presets:', error);
+        skinPresets = [];
+        skinPresetSelect.replaceChildren(createElement(
+            'option',
+            '',
+            'Could not read skin presets'
+        ));
+        skinPresetSelect.disabled = true;
+        applySkinButton.disabled = true;
+        setSkinStatus(error.message, 'error');
+        return false;
+    }
+
+    skinPresetSelect.replaceChildren();
+    if (skinPresets.length === 0) {
+        skinPresetSelect.append(createElement('option', '', 'No saved skin presets'));
+        skinPresetSelect.disabled = true;
+        applySkinButton.disabled = true;
+        setSkinStatus('No saved skin presets were found.', '');
+        return true;
+    }
+
+    skinPresets.forEach((preset, index) => {
+        const option = createElement(
+            'option',
+            '',
+            skinPresetUtils.getSkinPresetName(preset, index)
+        );
+        option.value = String(index);
+        skinPresetSelect.append(option);
+    });
+    skinPresetSelect.disabled = false;
+    skinPresetSelect.value = '0';
+    setSkinStatus('', '');
+    updateSkinApplyAvailability();
+    return true;
+}
+
+async function refreshSkinPresets() {
+    refreshSkinPresetsButton.disabled = true;
+    setSkinStatus('Refreshing skin presets…', '');
+    try {
+        const presets = await window.skinsAPI.refreshPresets();
+        if (setSkinPresets(presets) && skinPresets.length > 0) {
+            setSkinStatus('Skin presets refreshed.', 'success');
+        }
+    } catch (error) {
+        console.error('Failed to refresh skin presets:', error);
+        setSkinStatus(error.message, 'error');
+    } finally {
+        refreshSkinPresetsButton.disabled = false;
+    }
+}
+
+async function applySelectedSkin() {
+    const preset = skinPresets[Number(skinPresetSelect.value)];
+    if (!preset) return;
+
+    applySkinButton.disabled = true;
+    setSkinStatus('Applying skin…', '');
+    try {
+        const applyData = skinPresetUtils.getSkinApplyData(preset);
+        if (!applyData) {
+            throw new Error('The selected preset is missing pattern, variation, or color data.');
+        }
+        const selectedGender = document.querySelector('input[name="skin-gender"]:checked');
+        const response = await window.skinsAPI.applySkin({
+            isMale: selectedGender.value === 'male',
+            ...applyData
+        });
+        if (response?.error || response?.success === false) {
+            throw new Error(response.error || response.message || 'Could not apply skin.');
+        }
+        setSkinStatus(response?.message || 'Skin applied.', 'success');
+    } catch (error) {
+        console.error('Failed to apply skin:', error);
+        setSkinStatus(error.message, 'error');
+    } finally {
+        updateSkinApplyAvailability();
+    }
+}
+
+skinPresetSelect.addEventListener('change', () => {
+    setSkinStatus('', '');
+    updateSkinApplyAvailability();
+});
+skinGenderRadios.forEach(radio => {
+    radio.addEventListener('change', () => setSkinStatus('', ''));
+});
+refreshSkinPresetsButton.addEventListener('click', refreshSkinPresets);
+applySkinButton.addEventListener('click', applySelectedSkin);
 
 function renderPlayerServerStatus(status) {
     if (!status) return;
@@ -176,23 +1141,113 @@ function renderPlayerServerStatus(status) {
     renderDatapool();
 }
 
+function setLatestCombatEvent(event) {
+    if (event !== null && (!event || typeof event !== 'object' || Array.isArray(event))) {
+        console.error('Received invalid combat event.');
+        return;
+    }
+
+    latestCombatEvent = event;
+    renderDatapool();
+}
+
 window.playerServerAPI.onStatus(renderPlayerServerStatus);
 window.playerServerAPI.onDatapool(datapool => {
     if (!datapool || typeof datapool !== 'object' || Array.isArray(datapool)) return;
     currentDatapool = datapool;
     renderDatapool();
 });
+window.playerServerAPI.onCombatEvent(event => {
+    receivedCombatEventUpdate = true;
+    setLatestCombatEvent(event);
+});
+
+window.mapAPI.onHeatmapPositions(snapshots => {
+    receivedHeatmapUpdate = true;
+    setHeatmapSnapshots(snapshots);
+});
+
+window.mapAPI.getHeatmapPositions()
+    .then(snapshots => {
+        if (!receivedHeatmapUpdate) setHeatmapSnapshots(snapshots);
+    })
+    .catch(error => {
+        console.error('Failed to retrieve heatmap positions:', error);
+    });
+
+window.mapAPI.getPointsOfInterest()
+    .then(setPointsOfInterest)
+    .catch(error => {
+        console.error('Failed to retrieve points of interest:', error);
+    });
+
+window.friendsAPI.onUpdate(state => {
+    receivedFriendsUpdate = true;
+    setFriendsState(state);
+});
+
+window.friendsAPI.getState()
+    .then(state => {
+        if (!receivedFriendsUpdate) setFriendsState(state);
+    })
+    .catch(error => {
+        console.error('Failed to retrieve friends state:', error);
+    });
+
+window.populationAPI.onUpdate(state => {
+    receivedPopulationUpdate = true;
+    setPopulationState(state);
+});
+
+window.populationAPI.getState()
+    .then(state => {
+        if (!receivedPopulationUpdate) setPopulationState(state);
+    })
+    .catch(error => {
+        console.error('Failed to retrieve population state:', error);
+    });
+
+window.cooldownsAPI.onUpdate(state => {
+    receivedCooldownUpdate = true;
+    setCooldownState(state);
+});
+
+window.cooldownsAPI.getState()
+    .then(state => {
+        if (!receivedCooldownUpdate) setCooldownState(state);
+    })
+    .catch(error => {
+        console.error('Failed to retrieve cooldown state:', error);
+    });
+
+window.skinsAPI.onPresets(presets => {
+    receivedSkinPresets = true;
+    setSkinPresets(presets);
+});
+
+window.skinsAPI.getPresets()
+    .then(presets => {
+        if (!receivedSkinPresets) setSkinPresets(presets);
+    })
+    .catch(error => {
+        console.error('Failed to retrieve skin presets:', error);
+        setSkinStatus(error.message, 'error');
+    });
 
 window.playerServerAPI.getState()
-    .then(({ status, datapool }) => {
+    .then(({ status, datapool, latestCombatEvent: combatEvent }) => {
         currentDatapool = datapool || {};
         renderPlayerServerStatus(status);
+        if (!receivedCombatEventUpdate) {
+            setLatestCombatEvent(combatEvent ?? null);
+        }
     })
     .catch(error => {
         console.error('Failed to retrieve player server state:', error);
     });
 
 renderDatapool();
+renderCooldowns();
 
 function renderStatusMessage(status) {
     if (!status || status.sequence < latestStatusSequence) return;
@@ -219,6 +1274,7 @@ function renderSessionMetrics() {
     requestsPerMinuteElement.textContent = elapsedSeconds === 0
         ? '0.0'
         : (requestCount * 60 / elapsedSeconds).toFixed(1);
+    renderFriendsFetchAge();
 }
 
 async function updateApiRequestCount() {
@@ -236,6 +1292,8 @@ updateApiRequestCount();
 setInterval(() => {
     renderSessionMetrics();
     updateApiRequestCount();
+    renderCooldowns();
+    updateCombatEventAge();
 }, 1000);
 
 document.getElementById('cookie-form').addEventListener('submit', async event => {

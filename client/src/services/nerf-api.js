@@ -68,11 +68,13 @@ class NerfApiStore {
 
             const allFriends = [data, ...data.friends];
             const friendsDict = Object.fromEntries(
-                allFriends.map(({ discordId, online, activeDino, dinoImage, ...rest }) => [
-                    discordId, rest
-                ])
+                allFriends
+                    .filter(friend => friend && friend.discordId != null)
+                    .map(({ discordId, friends, ...friend }) => [
+                        String(discordId),
+                        friend
+                    ])
             );
-            delete friendsDict.undefined;
 
             this.#friendsListData = friendsDict;
             this.#refreshTimestamps.friendsList = new Date().toISOString();
@@ -84,14 +86,19 @@ class NerfApiStore {
     async refreshLatestCombatEvent() {
         try {
             const data = await this.#api.request('/api/combat-feed?limit=1');
-            
-            const entry = data.entries[0];
-            delete entry.id, entry.region;
-
+            if (!Array.isArray(data.entries)) {
+                throw new TypeError('Combat feed response must contain an entries array.');
+            }
+            const entry = data.entries[0] ?? null;
+            if (entry !== null && (typeof entry !== 'object' || Array.isArray(entry))) {
+                throw new TypeError('Latest combat event must be an object.');
+            }
             this.#latestCombatEvent = entry;
             this.#refreshTimestamps.latestCombatEvent = new Date().toISOString();
+            return true;
         } catch (error) {
             console.error(error);
+            return false;
         }
     }
 
@@ -145,8 +152,10 @@ class NerfApiStore {
                 skinPresets: data.userData.inUsers.skinCreatorPresets,
             }
             this.#refreshTimestamps.miscInformation = new Date().toISOString();
+            return true;
         } catch (error) {
             console.error(error);
+            return false;
         }
     }
 
@@ -155,7 +164,7 @@ class NerfApiStore {
             const data = await this.#api.request('/api/map-heatmap-positions');
 
             if (this.#refreshTimestamps.heatmapPositions == data.dataAsOf) {
-                return;
+                return false;
             }
 
             const heatmapPositions = data.positions.map(({ z, ...rest }) => rest);
@@ -166,8 +175,10 @@ class NerfApiStore {
             }
 
             this.#refreshTimestamps.heatmapPositions = data.dataAsOf;
+            return true;
         } catch (error) {
             console.error(error);
+            return false;
         }
     }
 
@@ -175,12 +186,17 @@ class NerfApiStore {
         try {
             const data = await this.#api.request('/api/population-control');
 
+            if (!Array.isArray(data.populations)) {
+                throw new TypeError('Population response must contain a populations array.');
+            }
             this.#population = Object.fromEntries(data.populations.map(({ species, count }) => [
                 species, count
             ]));
             this.#refreshTimestamps.population = data.lastUpdated;
+            return true;
         } catch (error) {
             console.error(error);
+            return false;
         }
     }
 
@@ -188,7 +204,16 @@ class NerfApiStore {
         try {
             const data = await this.#api.request('/api/teleport-requests');
 
-            this.#pendingTeleportRequests = data;            
+            if (!Array.isArray(data.requests)) {
+                throw new TypeError('Teleport requests response must contain a requests array.');
+            }
+
+            this.#pendingTeleportRequests = data.requests
+                .filter(request => request?.id != null && request.requesterDiscordId != null)
+                .map(request => ({
+                    discord_id: String(request.requesterDiscordId),
+                    request_id: String(request.id)
+                }));
             this.#refreshTimestamps.pendingTeleportRequests = new Date().toISOString();
         } catch (error) {
             console.error(error);
@@ -196,46 +221,30 @@ class NerfApiStore {
     }
 
     async storeDino() {
-        try {
-            const response = this.#api.post('/store-dino', { server: 'EU' });
-            console.log('"/api/store-dino" response:', response);
-        } catch {
-            console.error(error);
-        }
+        return this.#api.post('/api/store-dino', { server: 'EU' });
     }
 
     async sendTeleportRequest(discordId) {
-        try {
-            const response = this.#api.post('/teleport-request', {
-                targetDiscordId: discordId, server: 'EU'
-            });
-            console.log('"/api/teleport-request" response:', response);
-        } catch {
-            console.error(error);
-        }
+        return this.#api.post('/api/teleport-request', {
+            targetDiscordId: discordId, server: 'EU'
+        });
     }
 
     async acceptTeleportRequest(requestId) {
-        try {
-            const response = this.#api.post('/teleport-response', {
-                requestId: requestId, accept: true
-            });
-            console.log('"/api/teleport-response" response:', response);
-        } catch {
-            console.error(error);
-        }
+        return this.#api.post('/api/teleport-response', {
+            requestId, accept: true
+        });
     }
 
     async applySkin(isMale, pattern, variation, colors) {
-        try {
-            const response = this.#api.post('/teleport-response', {
-                gender: isMale ? 'm' : 'f', pattern, skinVariation: variation, server: 'EU',
-                glitchSkin: false, ...colors
-            });
-            console.log('"/api/apply-skin" response:', response);
-        } catch {
-            console.error(error);
-        }
+        return this.#api.post('/api/apply-skin', {
+            gender: isMale ? 'm' : 'f',
+            pattern,
+            skinVariation: variation,
+            server: 'EU',
+            glitchSkin: false,
+            ...colors
+        });
     }
 };
 
@@ -307,7 +316,13 @@ class NerfAPI {
 
         // Make the fetch
         const response = await fetch(url, {
-            method: 'POST', headers: { 'Cookie': this.#cookie }, redirect: 'manual', body: payload
+            method: 'POST',
+            headers: {
+                'Cookie': this.#cookie,
+                'Content-Type': 'application/json'
+            },
+            redirect: 'manual',
+            body: JSON.stringify(payload)
         });
         this.#totalRequestsMade++;
         console.debug(`Response Status: [${response.status}] ${response.statusText}`);
@@ -316,6 +331,9 @@ class NerfAPI {
         const data = await response.json();
         if (data?.error === 'Not authenticated') {
             throw Error('Cookie is invalid!');
+        }
+        if (!response.ok || data?.error || data?.success === false) {
+            throw new Error(data?.error || data?.message || `Request failed with status ${response.status}.`);
         }
         
         // Return JSON data no matter the response status code
