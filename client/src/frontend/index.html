@@ -17,32 +17,26 @@
                     <input type="radio" name="panel" value="metrics" checked>
                     <span>Metrics</span>
                 </label>
-
                 <label>
                     <input type="radio" name="panel" value="map">
                     <span>Map</span>
                 </label>
-
                 <label>
                     <input type="radio" name="panel" value="friends">
                     <span>Friends</span>
                 </label>
-
                 <label>
                     <input type="radio" name="panel" value="population">
                     <span>Population</span>
                 </label>
-
                 <label>
                     <input type="radio" name="panel" value="skins">
                     <span>Skins</span>
                 </label>
-
                 <label>
                     <input type="radio" name="panel" value="cooldowns">
                     <span>Cooldowns</span>
                 </label>
-
                 <label class="settings-tab">
                     <input type="radio" name="panel" value="settings">
                     <span>Settings</span>
@@ -54,44 +48,13 @@
             <section class="map-section">
                 <div class="map-container">
                     <div class="map-viewport" id="map-viewport">
-                        <img
-                            src="../../config/map/world-map.png"
-                            class="world-map"
-                            alt="World map"
-                            draggable="false"
-                        >
-                        <img
-                            src="../../config/map/migration-layer.png"
-                            class="map-layer"
-                            id="migration-layer"
-                            alt=""
-                            aria-hidden="true"
-                        >
-                        <img
-                            src="../../config/map/patrol-layer.png"
-                            class="map-layer"
-                            id="patrol-layer"
-                            alt=""
-                            aria-hidden="true"
-                        >
-                        <img
-                            src="../../config/map/sanctuary-layer.png"
-                            class="map-layer"
-                            id="sanctuary-layer"
-                            alt=""
-                            aria-hidden="true"
-                        >
-                        <canvas
-                            class="map-data-overlay"
-                            id="map-data-overlay"
-                            aria-label="Heatmap"
-                        ></canvas>
+                        <img src="../../config/map/world-map.png" class="world-map" alt="World map" draggable="false">
+                        <img src="../../config/map/migration-layer.png" class="map-layer" id="migration-layer" alt="" aria-hidden="true">
+                        <img src="../../config/map/patrol-layer.png" class="map-layer" id="patrol-layer" alt="" aria-hidden="true">
+                        <img src="../../config/map/sanctuary-layer.png" class="map-layer" id="sanctuary-layer" alt="" aria-hidden="true">
+                        <canvas class="map-data-overlay" id="map-data-overlay" aria-label="Heatmap"></canvas>
                     </div>
-                    <canvas
-                        class="map-dot-overlay"
-                        id="map-dot-overlay"
-                        aria-label="Position samples"
-                    ></canvas>
+                    <canvas class="map-dot-overlay" id="map-dot-overlay" aria-label="Position samples"></canvas>
                     <div class="map-overlay" id="map-overlay" aria-label="Player locations"></div>
                     <div class="poi-overlay" id="poi-overlay" aria-label="Points of interest"></div>
                 </div>
@@ -141,9 +104,7 @@
                 </section>
 
                 <section class="panel-content friends-panel" id="friends-panel">
-                    <p class="friends-fetch-age" id="friends-fetch-age">
-                        Friends data not fetched yet.
-                    </p>
+                    <p class="friends-fetch-age" id="friends-fetch-age">Friends data not fetched yet.</p>
                     <p class="friends-action-status" id="friends-action-status" aria-live="polite"></p>
 
                     <section class="friends-group" aria-labelledby="online-friends-heading">
@@ -193,21 +154,16 @@
                 </section>
 
                 <section class="panel-content active metrics-panel" id="metrics-panel">
-                    <div class="player-grid" id="player-grid">
-
-                    </div>
+                    <div class="player-grid" id="player-grid"></div>
                 </section>
 
                 <section class="panel-content skins-panel" id="skins-panel">
-                    <h2>Skins</h2>
                     <label class="skin-preset-label" for="skin-preset-select">Saved skin</label>
                     <div class="skin-preset-controls">
                         <select id="skin-preset-select" disabled>
-                            <option value="">Loading skin presets…</option>
+                            <option value="">Loading skin presets...</option>
                         </select>
-                        <button class="skin-secondary-button" id="refresh-skin-presets" type="button">
-                            Refresh
-                        </button>
+                        <button class="skin-secondary-button" id="refresh-skin-presets" type="button">Refresh</button>
                     </div>
 
                     <fieldset class="skin-gender-group">
@@ -222,41 +178,26 @@
                         </label>
                     </fieldset>
 
-                    <button class="skin-apply-button" id="apply-skin" type="button" disabled>
-                        Apply
-                    </button>
+                    <button class="skin-apply-button" id="apply-skin" type="button" disabled>Apply</button>
                     <p class="skin-status" id="skin-status" aria-live="polite"></p>
                 </section>
 
                 <section class="panel-content cooldowns-panel" id="cooldowns-panel">
-                    <h2>Cooldowns</h2>
-                    <p class="cooldowns-updated" id="cooldowns-updated">
-                        Cooldown data not fetched yet.
-                    </p>
+                    <p class="cooldowns-updated" id="cooldowns-updated">Cooldown data not fetched yet.</p>
                     <div class="cooldown-list" id="cooldown-list"></div>
                 </section>
 
                 <section class="panel-content" id="settings-panel">
                     <section class="settings-section" aria-labelledby="player-server-heading">
                         <h3 id="player-server-heading">Player Server</h3>
-                        <p class="status-message server-status" id="player-server-status">
-                            Starting player server connection…
-                        </p>
+                        <p class="status-message server-status" id="player-server-status">Starting player server connection...</p>
                     </section>
 
                     <section class="settings-section" aria-labelledby="cookie-heading">
                         <h3 id="cookie-heading">API Cookie</h3>
                         <form class="cookie-form" id="cookie-form">
                             <label class="visually-hidden" for="cookie-input">New cookie</label>
-                            <input
-                                id="cookie-input"
-                                name="cookie"
-                                type="password"
-                                placeholder="Paste a new cookie"
-                                autocomplete="off"
-                                spellcheck="false"
-                                required
-                            >
+                            <input id="cookie-input" name="cookie" type="password" placeholder="Paste a new cookie" autocomplete="off" spellcheck="false" required>
                             <button type="submit">Update Cookie</button>
                         </form>
                     </section>

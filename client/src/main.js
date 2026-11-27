@@ -111,7 +111,7 @@ let latestCooldownState = {
 let latestPlayerServerStatus = {
     state: 'starting',
     color: null,
-    message: 'Starting player server connection…'
+    message: 'Starting player server connection...'
 };
 
 function publishPlayerServerStatus(status) {

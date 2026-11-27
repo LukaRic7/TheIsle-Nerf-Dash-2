@@ -325,7 +325,7 @@ function renderPlayer(color, data) {
 
 async function storeOwnDinosaur(button, status) {
     button.disabled = true;
-    status.textContent = 'Saving dinosaur…';
+    status.textContent = 'Saving dinosaur...';
     status.dataset.state = '';
     try {
         const response = await window.playerServerAPI.storeDino();
@@ -353,7 +353,7 @@ function renderDatapool() {
         playerGrid.append(createElement(
             'p',
             'status-message',
-            'Waiting for player data…'
+            'Waiting for player data...'
         ));
         return;
     }
@@ -1081,7 +1081,7 @@ function setSkinPresets(value) {
 
 async function refreshSkinPresets() {
     refreshSkinPresetsButton.disabled = true;
-    setSkinStatus('Refreshing skin presets…', '');
+    setSkinStatus('Refreshing skin presets...', '');
     try {
         const presets = await window.skinsAPI.refreshPresets();
         if (setSkinPresets(presets) && skinPresets.length > 0) {
@@ -1100,7 +1100,7 @@ async function applySelectedSkin() {
     if (!preset) return;
 
     applySkinButton.disabled = true;
-    setSkinStatus('Applying skin…', '');
+    setSkinStatus('Applying skin...', '');
     try {
         const applyData = skinPresetUtils.getSkinApplyData(preset);
         if (!applyData) {

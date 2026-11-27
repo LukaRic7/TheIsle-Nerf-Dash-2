@@ -1,18 +1,9 @@
-import asyncio
-import hmac
-import json
-import logging
-import math
-import os
-import time
+from websockets.asyncio.server import ServerConnection, serve
+import asyncio, hmac, json, logging, math, os, time
+from websockets.exceptions import ConnectionClosed
+from app.services.colors import ColorManager
 from dataclasses import dataclass
 from typing import Any
-
-from websockets.asyncio.server import ServerConnection, serve
-from websockets.exceptions import ConnectionClosed
-
-from app.services.colors import ColorManager
-
 
 logger = logging.getLogger(__name__)
 
@@ -25,21 +16,14 @@ DATA_FIELDS = frozenset(
     INTEGER_FIELDS + BOOLEAN_FIELDS + STRING_FIELDS + FLOAT_FIELDS + ("location",)
 )
 
-
 @dataclass
 class ClientSession:
     color: str
     last_seen: float
 
-
 class PlayerServer:
-    def __init__(
-        self,
-        password: str,
-        heartbeat_timeout: float = 45,
-        heartbeat_check_interval: float = 5,
-        auth_timeout: float = 10,
-    ) -> None:
+    def __init__(self, password: str, heartbeat_timeout: float = 45,
+                 heartbeat_check_interval: float = 5, auth_timeout: float = 10) -> None:
         if not password:
             raise ValueError("SERVER_PASSWORD must not be empty.")
         if heartbeat_timeout <= 0 or heartbeat_check_interval <= 0 or auth_timeout <= 0:
@@ -56,9 +40,8 @@ class PlayerServer:
     async def handler(self, websocket: ServerConnection) -> None:
         try:
             try:
-                raw_message = await asyncio.wait_for(
-                    websocket.recv(), timeout=self.auth_timeout
-                )
+                raw_message = await asyncio.wait_for(websocket.recv(),
+                    timeout=self.auth_timeout)
             except TimeoutError:
                 await self._reject(websocket, "authentication_timeout")
                 return
@@ -106,8 +89,7 @@ class PlayerServer:
 
             async for raw_message in websocket:
                 await self._handle_client_message(websocket, raw_message)
-        except ConnectionClosed:
-            pass
+        except ConnectionClosed: pass
         finally:
             await self._remove_client(websocket)
 
@@ -150,8 +132,7 @@ class PlayerServer:
 
         async with self._state_lock:
             session = self.clients.get(websocket)
-            if session is None:
-                return
+            if session is None: return
             session.last_seen = time.monotonic()
             self.datapool[session.color] = data
             await self._broadcast_datapool()
@@ -159,8 +140,7 @@ class PlayerServer:
     async def _remove_client(self, websocket: ServerConnection) -> None:
         async with self._state_lock:
             session = self.clients.pop(websocket, None)
-            if session is None:
-                return
+            if session is None: return
 
             self.datapool.pop(session.color, None)
             ColorManager.unassign(session.color)
@@ -190,7 +170,7 @@ class PlayerServer:
 
     async def _broadcast_datapool(self) -> None:
         message = json.dumps(
-            {"type": "datapool", "datapool": self.datapool},
+            { "type": "datapool", "datapool": self.datapool },
             separators=(",", ":"),
         )
         recipients = tuple(self.clients)
@@ -202,19 +182,13 @@ class PlayerServer:
             if isinstance(result, BaseException):
                 logger.warning(
                     "Failed to send datapool to a client; disconnect cleanup will "
-                    "remove it: %s",
-                    result,
-                )
+                    "remove it: %s", result)
 
-    async def _reject(
-        self,
-        websocket: ServerConnection,
-        reason: str,
-        close_code: int = 1008,
-    ) -> None:
+    async def _reject(self, websocket: ServerConnection, reason: str,
+                      close_code: int = 1008) -> None:
         await websocket.send(
             json.dumps(
-                {"type": "error", "error": reason},
+                { "type": "error", "error": reason },
                 separators=(",", ":"),
             )
         )
@@ -265,29 +239,21 @@ class PlayerServer:
     async def run(self, host: str, port: int) -> None:
         monitor = asyncio.create_task(self._expire_stale_clients())
         try:
-            async with serve(
-                self.handler,
-                host,
-                port,
-                close_timeout=5,
-                max_size=16_384,
-            ):
+            async with serve(self.handler, host, port, close_timeout=5,
+                             max_size=16_384):
                 logger.info("WebSocket server listening on %s:%d", host, port)
                 await asyncio.Future()
         finally:
             monitor.cancel()
             try:
                 await monitor
-            except asyncio.CancelledError:
-                pass
-
+            except asyncio.CancelledError: pass
 
 def _positive_float_env(name: str, default: float) -> float:
     value = float(os.environ.get(name, str(default)))
     if not math.isfinite(value) or value <= 0:
         raise ValueError(f"{name} must be a positive finite number.")
     return value
-
 
 def main() -> None:
     password = os.environ.get("SERVER_PASSWORD")
@@ -307,7 +273,6 @@ def main() -> None:
         auth_timeout=_positive_float_env("AUTH_TIMEOUT_SECONDS", 10),
     )
     asyncio.run(server.run("0.0.0.0", port))
-
 
 if __name__ == "__main__":
     logging.basicConfig(

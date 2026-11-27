@@ -64,7 +64,7 @@ class PlayerServerClient {
         this.#onStatus({
             state: this.#reconnectAttempts === 0 ? 'connecting' : 'reconnecting',
             color: this.#color,
-            message: `Connecting to ${host}:${this.#config.port}…`
+            message: `Connecting to ${host}:${this.#config.port}...`
         });
 
         const socket = new WebSocket(url, { handshakeTimeout: 10_000 });
