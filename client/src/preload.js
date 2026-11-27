@@ -33,6 +33,7 @@ contextBridge.exposeInMainWorld('playerServerAPI', {
 
 contextBridge.exposeInMainWorld('mapAPI', {
     getHeatmapPositions: () => ipcRenderer.invoke('map:get-heatmap-positions'),
+    getImageUrls: () => ipcRenderer.invoke('map:get-image-urls'),
     getPointsOfInterest: () => ipcRenderer.invoke('map:get-points-of-interest'),
     onHeatmapPositions: callback => {
         const listener = (_event, positions) => callback(positions);

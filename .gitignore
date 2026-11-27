@@ -3,3 +3,5 @@ __pycache__/
 environment/
 client/config/environment/player-server.json
 TODO.md
+dist/
+release/

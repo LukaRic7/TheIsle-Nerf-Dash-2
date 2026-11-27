@@ -4,6 +4,7 @@
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
+    "build:win": "electron-builder --win --x64 --dir",
     "test": "node --test"
   },
   "keywords": [],
@@ -11,9 +12,26 @@
   "license": "ISC",
   "description": "",
   "devDependencies": {
-    "electron": "^45.3.2"
+    "electron": "^45.3.2",
+    "electron-builder": "^26.18.0"
   },
   "dependencies": {
     "ws": "^8.23.0"
+  },
+  "build": {
+    "appId": "com.lukar.theisle-nerf-dash",
+    "productName": "TheIsle-Nerf-Dash",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "src/**/*",
+      "assets/**/*",
+      "package.json",
+      "!config/**/*"
+    ],
+    "win": {
+      "executableName": "TheIsle-Nerf-Dash"
+    }
   }
 }

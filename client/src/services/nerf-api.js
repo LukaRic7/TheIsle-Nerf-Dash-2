@@ -2,7 +2,6 @@ const fs = require('fs/promises');
 const path = require('path');
 
 const BASE_URL = 'https://api.nerfofficial.org';
-const COOKIE_FILE = path.join(__dirname, '..', '..', 'config', 'environment', 'COOKIE');
 
 class NerfApiStore {
     #api = null;
@@ -16,8 +15,8 @@ class NerfApiStore {
     #population = null;
     #pendingTeleportRequests = null;
 
-    constructor() {
-        this.#api = new NerfAPI();
+    constructor({ configDirectory = path.join(__dirname, '..', '..', 'config') } = {}) {
+        this.#api = new NerfAPI(path.join(configDirectory, 'environment', 'COOKIE'));
         this.#refreshTimestamps = new Map();
         this.#heatmapPositions = new Array();
     }
@@ -251,9 +250,12 @@ class NerfApiStore {
 class NerfAPI {
     #initialized = false;
     #cookie = null;
+    #cookieFile;
     #totalRequestsMade = 0;
     
-    constructor() {}
+    constructor(cookieFile) {
+        this.#cookieFile = cookieFile;
+    }
 
     getTotalRequestsMade() {
         return this.#totalRequestsMade;
@@ -269,7 +271,7 @@ class NerfAPI {
 
     async reloadEnvironment() {
         // Read the files containing the cookie and user agent
-        const cookie = await fs.readFile(COOKIE_FILE, 'utf-8');
+        const cookie = await fs.readFile(this.#cookieFile, 'utf-8');
 
         // Trim newline and other junk
         this.#cookie = cookie.trim();

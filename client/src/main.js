@@ -44,42 +44,33 @@ const { normalizePlayerData } = require('./services/player-data.js');
 const { PlayerServerClient } = require('./services/player-server.js');
 const fs = require('fs/promises');
 const path = require('path');
+const { pathToFileURL } = require('url');
 
 const VERSION = '2.0';
-const COOKIE_FILE = path.join(__dirname, '..', 'config', 'environment', 'COOKIE');
-const FRIENDS_ALIAS_FILE = path.join(
-    __dirname,
-    '..',
-    'config',
-    'environment',
-    'friends-alias.json'
-);
+const CONFIG_DIRECTORY = app.isPackaged
+    ? path.join(path.dirname(process.execPath), 'config')
+    : path.join(__dirname, '..', 'config');
+const COOKIE_FILE = path.join(CONFIG_DIRECTORY, 'environment', 'COOKIE');
+const FRIENDS_ALIAS_FILE = path.join(CONFIG_DIRECTORY, 'environment', 'friends-alias.json');
 const POINTS_OF_INTEREST_FILE = path.join(
-    __dirname,
-    '..',
-    'config',
+    CONFIG_DIRECTORY,
     'environment',
     'points-of-interest.json'
 );
-const POPULATION_LIMITS_FILE = path.join(
-    __dirname,
-    '..',
-    'config',
-    'population-limits.json'
-);
-const PLAYER_SERVER_CONFIG_FILE = path.join(
-    __dirname,
-    '..',
-    'config',
-    'environment',
-    'player-server.json'
-);
+const POPULATION_LIMITS_FILE = path.join(CONFIG_DIRECTORY, 'population-limits.json');
+const PLAYER_SERVER_CONFIG_FILE = path.join(CONFIG_DIRECTORY, 'environment', 'player-server.json');
+const MAP_IMAGE_FILES = [
+    'world-map.png',
+    'migration-layer.png',
+    'patrol-layer.png',
+    'sanctuary-layer.png'
+];
 const PLAYER_DATA_REFRESH_INTERVAL_MS = 15_000;
 const HEATMAP_REFRESH_INTERVAL_MS = 60_000;
 const FRIENDS_REFRESH_INTERVAL_MS = 30_000;
 const POPULATION_REFRESH_INTERVAL_MS = 60_000;
 
-const nerfApiStore = new NerfApiStore();
+const nerfApiStore = new NerfApiStore({ configDirectory: CONFIG_DIRECTORY });
 let playerServerClient = null;
 let playerDataRefreshTimer = null;
 let heatmapRefreshTimer = null;
@@ -258,7 +249,7 @@ async function startPlayerServer() {
         publishPlayerServerStatus({
             state: 'error',
             color: null,
-            message: 'Could not load client/config/environment/player-server.json; check its host, port, and password.'
+            message: `Could not load ${PLAYER_SERVER_CONFIG_FILE}; check its host, port, and password.`
         });
     }
 }
@@ -352,6 +343,13 @@ ipcMain.handle('player-server:get-state', () => ({
 ipcMain.handle('map:get-heatmap-positions', () => latestHeatmapPositions);
 
 ipcMain.handle('map:get-points-of-interest', () => latestPointsOfInterest);
+
+ipcMain.handle('map:get-image-urls', () => Object.fromEntries(
+    MAP_IMAGE_FILES.map(fileName => [
+        fileName,
+        pathToFileURL(path.join(CONFIG_DIRECTORY, 'map', fileName)).href
+    ])
+));
 
 ipcMain.handle('friends:get-state', () => latestFriendsState);
 

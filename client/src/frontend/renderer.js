@@ -1175,6 +1175,21 @@ window.mapAPI.getHeatmapPositions()
         console.error('Failed to retrieve heatmap positions:', error);
     });
 
+window.mapAPI.getImageUrls()
+    .then(imageUrls => {
+        if (!imageUrls || typeof imageUrls !== 'object' || Array.isArray(imageUrls)) {
+            throw new TypeError('Received invalid map image URLs.');
+        }
+
+        for (const image of document.querySelectorAll('[data-map-image]')) {
+            const imageUrl = imageUrls[image.dataset.mapImage];
+            if (typeof imageUrl === 'string') image.src = imageUrl;
+        }
+    })
+    .catch(error => {
+        console.error('Failed to retrieve map image paths:', error);
+    });
+
 window.mapAPI.getPointsOfInterest()
     .then(setPointsOfInterest)
     .catch(error => {
