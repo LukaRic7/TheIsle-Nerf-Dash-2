@@ -2,6 +2,7 @@ $ErrorActionPreference = 'Stop'
 
 $clientRoot = $PSScriptRoot
 $configRoot = Join-Path $clientRoot 'config'
+$assetsRoot = Join-Path $clientRoot 'assets'
 $distRoot = Join-Path $clientRoot 'dist'
 $unpackedApp = Join-Path $distRoot 'win-unpacked'
 $releaseRoot = Join-Path $clientRoot 'release'
@@ -15,6 +16,9 @@ if (-not (Test-Path (Join-Path $configRoot 'map\world-map.png'))) {
 }
 if (-not (Test-Path (Join-Path $configRoot 'population-limits.json'))) {
     throw 'Missing config\population-limits.json.'
+}
+if (-not (Test-Path $assetsRoot)) {
+    throw 'Missing assets folder.'
 }
 
 $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
@@ -64,6 +68,14 @@ try {
         ForEach-Object {
             Copy-Item -LiteralPath $_.FullName `
                 -Destination $releaseConfig -Recurse -Force
+        }
+
+    $releaseAssets = Join-Path $stagingRoot 'assets'
+    New-Item -ItemType Directory -Path $releaseAssets | Out-Null
+    Get-ChildItem -LiteralPath $assetsRoot -Force |
+        ForEach-Object {
+            Copy-Item -LiteralPath $_.FullName `
+                -Destination $releaseAssets -Recurse -Force
         }
 
     $consoleLauncher = @'
