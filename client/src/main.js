@@ -50,6 +50,9 @@ const VERSION = '2.1';
 const CONFIG_DIRECTORY = app.isPackaged
     ? path.join(path.dirname(process.execPath), 'config')
     : path.join(__dirname, '..', 'config');
+const ASSET_DIRECTORY = app.isPackaged
+    ? path.join(path.dirname(process.execPath), 'assets')
+    : path.join(__dirname, '..', 'assets');
 const COOKIE_FILE = path.join(CONFIG_DIRECTORY, 'environment', 'COOKIE');
 const FRIENDS_ALIAS_FILE = path.join(CONFIG_DIRECTORY, 'environment', 'friends-alias.json');
 const POINTS_OF_INTEREST_FILE = path.join(
@@ -59,7 +62,7 @@ const POINTS_OF_INTEREST_FILE = path.join(
 );
 const POPULATION_LIMITS_FILE = path.join(CONFIG_DIRECTORY, 'population-limits.json');
 const PLAYER_SERVER_CONFIG_FILE = path.join(CONFIG_DIRECTORY, 'environment', 'player-server.json');
-const DINOSAUR_ASSET_DIRECTORY = path.join(__dirname, '..', 'assets', 'dinosaurs');
+const DINOSAUR_ASSET_DIRECTORY = path.join(ASSET_DIRECTORY, 'dinosaurs');
 const MAP_IMAGE_FILES = [
     'world-map.png',
     'migration-layer.png',
@@ -466,7 +469,12 @@ function createWindow() {
     });
 
     mainWindow.loadFile(
-        path.join(__dirname, 'frontend', 'index.html')
+        path.join(__dirname, 'frontend', 'index.html'),
+        {
+            query: {
+                assetBaseUrl: pathToFileURL(`${ASSET_DIRECTORY}${path.sep}`).href
+            }
+        }
     );
 
     mainWindow.once('ready-to-show', () => {

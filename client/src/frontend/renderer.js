@@ -109,9 +109,9 @@ const cooldownDefinitions = [
 ];
 
 const nutrientDefinitions = [
-    { key: 'alpha', label: 'Carbohydrates' },
-    { key: 'beta', label: 'Protein' },
-    { key: 'gamma', label: 'Lipids' },
+    { key: 'alpha', label: 'Carbohydrates (α)' },
+    { key: 'beta', label: 'Protein (β)' },
+    { key: 'gamma', label: 'Lipids (γ)' },
     { key: 'bones', label: 'Bones' },
     { key: 'cannibal', label: 'Cannibal' },
     { key: 'magy', label: 'Magy' },
@@ -151,11 +151,19 @@ let skinPresets = [];
 let receivedSkinPresets = false;
 let dinosaurImageUrls = {};
 
+const assetBaseUrl = new URLSearchParams(window.location.search).get('assetBaseUrl');
+
 function createElement(tag, className, text) {
     const element = document.createElement(tag);
     if (className) element.className = className;
     if (text !== undefined) element.textContent = text;
     return element;
+}
+
+function getAssetUrl(fileName) {
+    return assetBaseUrl
+        ? new URL(fileName, assetBaseUrl).href
+        : `../../assets/${fileName}`;
 }
 
 function formatPlaytime(minutes) {
@@ -175,7 +183,7 @@ function renderStat(data, definition) {
     stat.title = definition.label;
 
     const icon = createElement('img');
-    icon.src = `../../assets/${definition.image}`;
+    icon.src = getAssetUrl(definition.image);
     icon.alt = '';
 
     const label = createElement('span', 'stat-label', definition.label);
@@ -286,9 +294,7 @@ function renderPlayer(color, data) {
 
     const badges = createElement('span', 'player-badges');
     const primeBadge = createElement('img', 'prime-badge');
-    primeBadge.src = data.is_prime
-        ? '../../assets/prime-star.png'
-        : '../../assets/fraigl-star.png';
+    primeBadge.src = getAssetUrl(data.is_prime ? 'prime-star.png' : 'fraigl-star.png');
     primeBadge.alt = data.is_prime ? 'Prime' : 'Standard';
     badges.append(primeBadge);
     for (const [image, label, amount] of [
@@ -298,7 +304,7 @@ function renderPlayer(color, data) {
         const value = createElement('span', 'player-inline-resource');
         value.title = label;
         const icon = createElement('img');
-        icon.src = `../../assets/${image}`;
+        icon.src = getAssetUrl(image);
         icon.alt = label;
         value.append(icon, createElement(
             'span',
@@ -318,7 +324,7 @@ function renderPlayer(color, data) {
     ]) {
         const resource = createElement('span', 'resource');
         const icon = createElement('img');
-        icon.src = `../../assets/${image}`;
+        icon.src = getAssetUrl(image);
         icon.alt = '';
         resource.append(icon, createElement('span', '', amount.toLocaleString()));
         resourceElements.push(resource);
@@ -332,7 +338,7 @@ function renderPlayer(color, data) {
 
     const playtime = createElement('p', 'player-playtime');
     const playtimeIcon = createElement('img');
-    playtimeIcon.src = '../../assets/playtime.png';
+    playtimeIcon.src = getAssetUrl('playtime.png');
     playtimeIcon.alt = '';
     playtime.append(
         playtimeIcon,
@@ -439,7 +445,7 @@ function renderNutrients(players = getDatapoolPlayers()) {
                 createElement(
                     'strong',
                     '',
-                    value == null ? '—' : value.toLocaleString()
+                    value == null ? '—' : value.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
                 )
             );
             values.append(row);

@@ -26,7 +26,6 @@
     },
     "files": [
       "src/**/*",
-      "assets/**/*",
       "package.json",
       "!config/**/*"
     ],
