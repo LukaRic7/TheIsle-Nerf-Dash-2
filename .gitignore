@@ -5,3 +5,6 @@ client/config/environment/player-server.json
 TODO.md
 dist/
 release/
+tests/
+test/
+test_player_data_validation.py

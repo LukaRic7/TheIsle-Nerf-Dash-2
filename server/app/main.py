@@ -8,12 +8,17 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 INTEGER_FIELDS = ("bones", "meat", "minutes_played", "level")
+OPTIONAL_INTEGER_FIELDS = ("mutation_count", "elder_stacks")
 BOOLEAN_FIELDS = ("is_prime",)
 STRING_FIELDS = ("current_dino", "username")
 FLOAT_FIELDS = ("health", "stamina", "hunger", "thirst", "growth")
 LOCATION_FIELDS = frozenset(("x", "y"))
+NUTRIENT_FIELDS = frozenset(
+    ("alpha", "beta", "gamma", "bones", "cannibal", "magy", "rotten", "mushrooms")
+)
 DATA_FIELDS = frozenset(
-    INTEGER_FIELDS + BOOLEAN_FIELDS + STRING_FIELDS + FLOAT_FIELDS + ("location",)
+    INTEGER_FIELDS + OPTIONAL_INTEGER_FIELDS + BOOLEAN_FIELDS + STRING_FIELDS
+    + FLOAT_FIELDS + ("location", "nutrients", "latest_combat_event")
 )
 
 @dataclass
@@ -206,6 +211,10 @@ class PlayerServer:
             if type(data[field]) is not int:
                 raise ValueError(f"invalid_{field}")
 
+        for field in OPTIONAL_INTEGER_FIELDS:
+            if data[field] is not None and type(data[field]) is not int:
+                raise ValueError(f"invalid_{field}")
+
         for field in BOOLEAN_FIELDS:
             if type(data[field]) is not bool:
                 raise ValueError(f"invalid_{field}")
@@ -233,6 +242,21 @@ class PlayerServer:
                 or (isinstance(value, float) and not math.isfinite(value))
             ):
                 raise ValueError(f"invalid_location_{axis}")
+
+        nutrients = data["nutrients"]
+        if not isinstance(nutrients, dict) or set(nutrients) != NUTRIENT_FIELDS:
+            raise ValueError("invalid_nutrients")
+        for nutrient, value in nutrients.items():
+            if value is not None and (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or (isinstance(value, float) and not math.isfinite(value))
+            ):
+                raise ValueError(f"invalid_nutrient_{nutrient}")
+
+        combat_event = data["latest_combat_event"]
+        if combat_event is not None and not isinstance(combat_event, dict):
+            raise ValueError("invalid_latest_combat_event")
 
         return data
 
