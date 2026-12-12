@@ -467,7 +467,7 @@ body {
     display: flex;
     flex: 0 0 auto;
     align-items: center;
-    gap: 4px;
+    gap: 12px;
     margin-left: auto;
 }
 
@@ -583,9 +583,19 @@ body {
 }
 
 .nutrient-player-card h3 {
+    display: flex;
+    align-items: center;
+    gap: 6px;
     margin: 0 0 8px;
     color: var(--text-primary);
     font-size: 13px;
+}
+
+.nutrient-player-name > span:first-child {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .nutrient-values {

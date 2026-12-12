@@ -425,11 +425,11 @@ function renderNutrients(players = getDatapoolPlayers()) {
     for (const [color, data] of players) {
         const card = createElement('section', 'nutrient-player-card');
         card.style.setProperty('--player-color', color);
-        const heading = createElement(
-            'h3',
-            '',
-            `${getDisplayName(data.username)}${color === ownColor ? ' (YOU)' : ''}`
-        );
+        const heading = createElement('h3', 'nutrient-player-name');
+        heading.append(createElement('span', '', getDisplayName(data.username)));
+        if (color === ownColor) {
+            heading.append(createElement('span', 'you-badge', 'YOU'));
+        }
         const values = createElement('div', 'nutrient-values');
         for (const definition of nutrientDefinitions) {
             const row = createElement('div', 'nutrient-value');
