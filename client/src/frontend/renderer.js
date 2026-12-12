@@ -121,7 +121,6 @@ const nutrientDefinitions = [
 
 let currentDatapool = {};
 let ownColor = null;
-let latestCombatEvent = null;
 let receivedCombatEventUpdate = false;
 let pointsOfInterest = {};
 let showPointsOfInterest = false;
@@ -581,8 +580,8 @@ function renderMapSamples() {
 
     if (selectedMapMode === 'heatmap') {
         const radius = 12;
-        const centerOpacity = Math.min(1, 0.08 * heatmapSensitivity);
-        const middleOpacity = Math.min(1, 0.04 * heatmapSensitivity);
+        const centerOpacity = Math.min(1, 0.005 * heatmapSensitivity);
+        const middleOpacity = Math.min(1, 0.0025 * heatmapSensitivity);
         for (const position of positions) {
             const x = ((position.x - MAP_BOUNDS.minX)
                 / (MAP_BOUNDS.maxX - MAP_BOUNDS.minX)) * width;
@@ -1272,7 +1271,6 @@ function setLatestCombatEvent(event) {
         return;
     }
 
-    latestCombatEvent = event;
     if (ownColor && currentDatapool[ownColor]) {
         currentDatapool[ownColor].latest_combat_event = event;
     }

@@ -1,0 +1,66 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { normalizePlayerData } = require('./src/services/player-data.js');
+
+function createMiscInformation() {
+    return {
+        bones: 12,
+        meat: 34,
+        discord: { username: 'Player' },
+        dinoMetrics: {
+            dino: 'Allosaurus',
+            growth: 0.8,
+            isPrime: true,
+            location: { x: 10, y: 20 },
+            health: 1,
+            stamina: 0.9,
+            hunger: 0.7,
+            thirst: 0.6
+        },
+        mutationCount: 2,
+        elderStacks: 3,
+        nutrients: {
+            alpha: 1,
+            beta: 2,
+            gamma: 3,
+            bones: 4,
+            cannibal: 5,
+            magy: 6,
+            rotten: 7,
+            mushrooms: 8
+        }
+    };
+}
+
+test('normalizes shared metrics, nutrients, and combat event', () => {
+    const combatEvent = { type: 'kill', playerDino: 'Allosaurus' };
+    const { data, invalidFields } = normalizePlayerData(
+        { playtimeMinutes: 120, level: 10 },
+        createMiscInformation(),
+        combatEvent
+    );
+
+    assert.deepEqual(invalidFields, []);
+    assert.equal(data.mutation_count, 2);
+    assert.equal(data.elder_stacks, 3);
+    assert.deepEqual(data.nutrients, createMiscInformation().nutrients);
+    assert.deepEqual(data.latest_combat_event, combatEvent);
+});
+
+test('keeps new fields optional when the API has no values yet', () => {
+    const misc = createMiscInformation();
+    delete misc.mutationCount;
+    delete misc.elderStacks;
+    delete misc.nutrients;
+
+    const { data, invalidFields } = normalizePlayerData(
+        { playtimeMinutes: 120, level: 10 },
+        misc
+    );
+
+    assert.deepEqual(invalidFields, []);
+    assert.equal(data.mutation_count, null);
+    assert.equal(data.elder_stacks, null);
+    assert.ok(Object.values(data.nutrients).every(value => value === null));
+    assert.equal(data.latest_combat_event, null);
+});
