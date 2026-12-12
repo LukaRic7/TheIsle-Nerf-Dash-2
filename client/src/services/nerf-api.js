@@ -149,6 +149,22 @@ class NerfApiStore {
                 bones: data.userData.inUsers.bones,
                 meat: data.userData.inUsers.meat,
                 skinPresets: data.userData.inUsers.skinCreatorPresets,
+                mutationCount: (
+                    data.userData.inUsers.lastKnownElderMutations.length
+                    + data.userData.inUsers.lastKnownNormalMutations.length
+                    + data.userData.inUsers.lastKnownPassiveMutations.length
+                ),
+                elderStacks: data.userData.inUsers.lastKnownElderStacks,
+                nutrients: {
+                    alpha: data.userData.inUsers.lastKnownNutrients.carbValue,
+                    beta: data.userData.inUsers.lastKnownNutrients.proteinValue,
+                    gamma: data.userData.inUsers.lastKnownNutrients.lipidValue,
+                    bones: data.userData.inUsers.lastKnownNutrients.bonesValue,
+                    cannibal: data.userData.inUsers.lastKnownNutrients.cannibalValue,
+                    magy: data.userData.inUsers.lastKnownNutrients.magyValue,
+                    rotten: data.userData.inUsers.lastKnownNutrients.rottenFleshValue,
+                    mushrooms: data.userData.inUsers.lastKnownNutrients.mushroomsValue
+                }
             }
             this.#refreshTimestamps.miscInformation = new Date().toISOString();
             return true;
@@ -214,8 +230,10 @@ class NerfApiStore {
                     request_id: String(request.id)
                 }));
             this.#refreshTimestamps.pendingTeleportRequests = new Date().toISOString();
+            return true;
         } catch (error) {
             console.error(error);
+            return false;
         }
     }
 

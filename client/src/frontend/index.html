@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>TheIsle Nerf Dashboard</title>
+    <title>TheIsle Nerf Dashboard v2.1</title>
     <link rel="stylesheet" href="./variables.css">
     <link rel="stylesheet" href="./styles.css">
 </head>
@@ -16,6 +16,10 @@
                 <label>
                     <input type="radio" name="panel" value="metrics" checked>
                     <span>Metrics</span>
+                </label>
+                <label>
+                    <input type="radio" name="panel" value="nutrients">
+                    <span>Nutrients</span>
                 </label>
                 <label>
                     <input type="radio" name="panel" value="map">
@@ -49,9 +53,9 @@
                 <div class="map-container">
                     <div class="map-viewport" id="map-viewport">
                             <img src="../../config/map/world-map.png" data-map-image="world-map.png" class="world-map" alt="World map" draggable="false">
-                            <img src="../../config/map/migration-layer.png" data-map-image="migration-layer.png" class="map-layer" id="migration-layer" alt="" aria-hidden="true">
+                            <img src="../../config/map/migration-layer.png" data-map-image="migration-layer.png" class="map-layer is-visible" id="migration-layer" alt="" aria-hidden="true">
                             <img src="../../config/map/patrol-layer.png" data-map-image="patrol-layer.png" class="map-layer" id="patrol-layer" alt="" aria-hidden="true">
-                            <img src="../../config/map/sanctuary-layer.png" data-map-image="sanctuary-layer.png" class="map-layer" id="sanctuary-layer" alt="" aria-hidden="true">
+                            <img src="../../config/map/sanctuary-layer.png" data-map-image="sanctuary-layer.png" class="map-layer is-visible" id="sanctuary-layer" alt="" aria-hidden="true">
                         <canvas class="map-data-overlay" id="map-data-overlay" aria-label="Heatmap"></canvas>
                     </div>
                     <canvas class="map-dot-overlay" id="map-dot-overlay" aria-label="Position samples"></canvas>
@@ -77,6 +81,11 @@
                             <span>Diffed Dots</span>
                         </label>
                     </fieldset>
+                    <label class="heatmap-sensitivity-control" for="heatmap-sensitivity">
+                        <span>Heatmap sensitivity</span>
+                        <output id="heatmap-sensitivity-value" for="heatmap-sensitivity">1.0x</output>
+                        <input id="heatmap-sensitivity" type="range" min="0" max="3" step="0.1" value="1">
+                    </label>
                     <label class="map-control-option map-overlay-toggle">
                         <input id="show-map-overlay" type="checkbox" checked>
                         <span>Show heatmap overlay</span>
@@ -84,27 +93,31 @@
                     <label class="map-control-option map-overlay-toggle">
                         <input id="show-points-of-interest" type="checkbox">
                         <span>Show points of interest overlay</span>
+                        <button class="panel-refresh-button" id="reload-points-of-interest" type="button">
+                            Reload PoI
+                        </button>
                     </label>
 
                     <fieldset class="map-control-group">
                         <legend>Map layers</legend>
                         <label class="map-control-option">
-                            <input type="checkbox" data-map-layer="migration-layer">
+                            <input type="checkbox" data-map-layer="migration-layer" checked>
                             <span>Migration</span>
                         </label>
                         <label class="map-control-option">
-                            <input type="checkbox" data-map-layer="patrol-layer">
-                            <span>Patrol</span>
-                        </label>
-                        <label class="map-control-option">
-                            <input type="checkbox" data-map-layer="sanctuary-layer">
+                            <input type="checkbox" data-map-layer="sanctuary-layer" checked>
                             <span>Sanctuary</span>
                         </label>
                     </fieldset>
                 </section>
 
                 <section class="panel-content friends-panel" id="friends-panel">
-                    <p class="friends-fetch-age" id="friends-fetch-age">Friends data not fetched yet.</p>
+                    <div class="friends-toolbar">
+                        <p class="friends-fetch-age" id="friends-fetch-age">Friends data not fetched yet.</p>
+                        <button class="panel-refresh-button" id="refresh-teleport-requests" type="button">
+                            Refresh requests
+                        </button>
+                    </div>
                     <p class="friends-action-status" id="friends-action-status" aria-live="polite"></p>
 
                     <section class="friends-group" aria-labelledby="online-friends-heading">
@@ -155,6 +168,10 @@
 
                 <section class="panel-content active metrics-panel" id="metrics-panel">
                     <div class="player-grid" id="player-grid"></div>
+                </section>
+
+                <section class="panel-content nutrients-panel" id="nutrients-panel">
+                    <div class="nutrient-player-list" id="nutrient-player-list"></div>
                 </section>
 
                 <section class="panel-content skins-panel" id="skins-panel">

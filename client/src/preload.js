@@ -35,6 +35,7 @@ contextBridge.exposeInMainWorld('mapAPI', {
     getHeatmapPositions: () => ipcRenderer.invoke('map:get-heatmap-positions'),
     getImageUrls: () => ipcRenderer.invoke('map:get-image-urls'),
     getPointsOfInterest: () => ipcRenderer.invoke('map:get-points-of-interest'),
+    reloadPointsOfInterest: () => ipcRenderer.invoke('map:reload-points-of-interest'),
     onHeatmapPositions: callback => {
         const listener = (_event, positions) => callback(positions);
         ipcRenderer.on('map:heatmap-positions', listener);
@@ -42,8 +43,13 @@ contextBridge.exposeInMainWorld('mapAPI', {
     }
 });
 
+contextBridge.exposeInMainWorld('dinosaurAPI', {
+    getImageUrls: () => ipcRenderer.invoke('players:get-dinosaur-image-urls')
+});
+
 contextBridge.exposeInMainWorld('friendsAPI', {
     getState: () => ipcRenderer.invoke('friends:get-state'),
+    refreshTeleportRequests: () => ipcRenderer.invoke('friends:refresh-teleport-requests'),
     sendTeleport: discordId => ipcRenderer.invoke('friends:send-teleport', discordId),
     acceptTeleport: requestId => ipcRenderer.invoke('friends:accept-teleport', requestId),
     onUpdate: callback => {

@@ -37,7 +37,18 @@ function describeType(value) {
     return typeof value;
 }
 
-function normalizePlayerData(playtime, misc) {
+const nutrientKeys = [
+    'alpha',
+    'beta',
+    'gamma',
+    'bones',
+    'cannibal',
+    'magy',
+    'rotten',
+    'mushrooms'
+];
+
+function normalizePlayerData(playtime, misc, combatEvent = null) {
     const dino = misc?.dinoMetrics;
     const rawData = {
         bones: misc?.bones,
@@ -52,7 +63,10 @@ function normalizePlayerData(playtime, misc) {
         stamina: dino?.stamina,
         hunger: dino?.hunger,
         thirst: dino?.thirst,
-        growth: dino?.growth
+        growth: dino?.growth,
+        mutation_count: misc?.mutationCount,
+        elder_stacks: misc?.elderStacks,
+        nutrients: misc?.nutrients
     };
 
     const data = {
@@ -75,7 +89,14 @@ function normalizePlayerData(playtime, misc) {
         stamina: parseNumber(rawData.stamina),
         hunger: parseNumber(rawData.hunger),
         thirst: parseNumber(rawData.thirst),
-        growth: parseNumber(rawData.growth)
+        growth: parseNumber(rawData.growth),
+        mutation_count: parseInteger(rawData.mutation_count) ?? null,
+        elder_stacks: parseInteger(rawData.elder_stacks) ?? null,
+        nutrients: Object.fromEntries(nutrientKeys.map(key => [
+            key,
+            parseNumber(rawData.nutrients?.[key]) ?? null
+        ])),
+        latest_combat_event: combatEvent
     };
 
     const invalidFields = Object.keys(data)

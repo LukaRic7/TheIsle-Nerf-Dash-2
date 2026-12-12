@@ -22,11 +22,16 @@ const mapDotCanvasContext = mapDotCanvas.getContext('2d');
 const mapModeRadios = document.querySelectorAll('input[name="map-mode"]');
 const showMapOverlayInput = document.getElementById('show-map-overlay');
 const showPointsOfInterestInput = document.getElementById('show-points-of-interest');
+const heatmapSensitivityInput = document.getElementById('heatmap-sensitivity');
+const heatmapSensitivityValue = document.getElementById('heatmap-sensitivity-value');
+const reloadPointsOfInterestButton = document.getElementById('reload-points-of-interest');
 const mapLayerInputs = document.querySelectorAll('[data-map-layer]');
+const nutrientPlayerListElement = document.getElementById('nutrient-player-list');
 const onlineFriendsListElement = document.getElementById('online-friends-list');
 const offlineFriendsListElement = document.getElementById('offline-friends-list');
 const friendsActionStatusElement = document.getElementById('friends-action-status');
 const friendsFetchAgeElement = document.getElementById('friends-fetch-age');
+const refreshTeleportRequestsButton = document.getElementById('refresh-teleport-requests');
 const populationUpdatedElement = document.getElementById('population-updated');
 const populationLists = {
     carnivore: document.getElementById('carnivore-populations'),
@@ -81,7 +86,7 @@ const populationSpecies = {
         'Stegosaurus',
         'Triceratops',
         'Diabloceratops',
-        'Maiasaurua',
+        'Maiasaura',
         'Tenontosaurus',
         'Pachycephalosaurus',
         'Dryosaurus',
@@ -103,6 +108,17 @@ const cooldownDefinitions = [
     { key: 'slay', label: 'Slay' }
 ];
 
+const nutrientDefinitions = [
+    { key: 'alpha', label: 'Carbohydrates' },
+    { key: 'beta', label: 'Protein' },
+    { key: 'gamma', label: 'Lipids' },
+    { key: 'bones', label: 'Bones' },
+    { key: 'cannibal', label: 'Cannibal' },
+    { key: 'magy', label: 'Magy' },
+    { key: 'rotten', label: 'Rotten Flesh' },
+    { key: 'mushrooms', label: 'Mushrooms' }
+];
+
 let currentDatapool = {};
 let ownColor = null;
 let latestCombatEvent = null;
@@ -112,6 +128,7 @@ let showPointsOfInterest = false;
 let heatmapSnapshots = [];
 let selectedMapMode = 'diffed';
 let showMapOverlay = true;
+let heatmapSensitivity = Number(heatmapSensitivityInput.value);
 let receivedHeatmapUpdate = false;
 let mapZoom = 1;
 let mapPanX = 0;
@@ -133,6 +150,7 @@ let cooldownsUpdatedAt = null;
 let receivedCooldownUpdate = false;
 let skinPresets = [];
 let receivedSkinPresets = false;
+let dinosaurImageUrls = {};
 
 function createElement(tag, className, text) {
     const element = document.createElement(tag);
@@ -228,28 +246,34 @@ function formatCombatEventAge(timestamp) {
     return `${elapsedSeconds}s ago`;
 }
 
-function renderCombatEvent() {
-    const event = formatCombatEvent(latestCombatEvent);
+function renderCombatEvent(combatEvent) {
+    const event = formatCombatEvent(combatEvent);
     const element = createElement('span', 'combat-event', event.message);
     if (event.type) element.classList.add(`is-${event.type}`);
     element.dataset.latestCombatEvent = 'true';
     element.title = event.message;
+    element.combatEvent = combatEvent;
     return element;
 }
 
 function updateCombatEventAge() {
-    const element = document.querySelector('.combat-event[data-latest-combat-event="true"]');
-    if (!element) return;
-
-    const event = formatCombatEvent(latestCombatEvent);
-    element.textContent = event.message;
-    element.title = event.message;
+    for (const element of document.querySelectorAll(
+        '.combat-event[data-latest-combat-event="true"]'
+    )) {
+        const event = formatCombatEvent(element.combatEvent);
+        element.textContent = event.message;
+        element.title = event.message;
+    }
 }
 
 function renderPlayer(color, data) {
     const card = createElement('article', 'player-card');
     if (color === ownColor) card.classList.add('is-self');
     card.style.setProperty('--player-color', color);
+    const dinosaurImage = dinosaurImageUrls[data.current_dino?.toLowerCase()];
+    if (dinosaurImage) {
+        card.style.setProperty('--dinosaur-image', `url("${dinosaurImage}")`);
+    }
 
     const header = createElement('header', 'player-card-header');
     const dot = createElement('span', 'player-color-dot');
@@ -261,12 +285,30 @@ function renderPlayer(color, data) {
         header.append(createElement('span', 'you-badge', 'YOU'));
     }
 
+    const badges = createElement('span', 'player-badges');
     const primeBadge = createElement('img', 'prime-badge');
     primeBadge.src = data.is_prime
         ? '../../assets/prime-star.png'
         : '../../assets/fraigl-star.png';
     primeBadge.alt = data.is_prime ? 'Prime' : 'Standard';
-    header.append(primeBadge);
+    badges.append(primeBadge);
+    for (const [image, label, amount] of [
+        ['mutation.png', 'Mutations', data.mutation_count],
+        ['entomb.png', 'Elder stacks', data.elder_stacks]
+    ]) {
+        const value = createElement('span', 'player-inline-resource');
+        value.title = label;
+        const icon = createElement('img');
+        icon.src = `../../assets/${image}`;
+        icon.alt = label;
+        value.append(icon, createElement(
+            'span',
+            '',
+            amount == null ? '—' : amount.toLocaleString()
+        ));
+        badges.append(value);
+    }
+    header.append(badges);
 
     const dinosaur = createElement('p', 'player-dinosaur', data.current_dino);
     const resources = createElement('div', 'player-resources');
@@ -282,12 +324,12 @@ function renderPlayer(color, data) {
         resource.append(icon, createElement('span', '', amount.toLocaleString()));
         resourceElements.push(resource);
     }
-    if (color === ownColor) {
-        resources.classList.add('has-combat-event');
-        resources.append(resourceElements[0], renderCombatEvent(), resourceElements[1]);
-    } else {
-        resources.append(...resourceElements);
-    }
+    resources.classList.add('has-combat-event');
+    resources.append(
+        resourceElements[0],
+        renderCombatEvent(data.latest_combat_event),
+        resourceElements[1]
+    );
 
     const playtime = createElement('p', 'player-playtime');
     const playtimeIcon = createElement('img');
@@ -346,8 +388,8 @@ async function storeOwnDinosaur(button, status) {
 function renderDatapool() {
     playerGrid.replaceChildren();
     renderMapPlayerLocations();
-    const players = Object.entries(currentDatapool)
-        .filter(([color]) => /^#[0-9a-f]{6}$/i.test(color));
+    const players = getDatapoolPlayers();
+    renderNutrients(players);
 
     if (players.length === 0) {
         playerGrid.append(createElement(
@@ -360,6 +402,51 @@ function renderDatapool() {
 
     for (const [color, data] of players) {
         playerGrid.append(renderPlayer(color, data));
+    }
+}
+
+function getDatapoolPlayers() {
+    return Object.entries(currentDatapool)
+        .filter(([color]) => /^#[0-9a-f]{6}$/i.test(color))
+        .sort(([firstColor], [secondColor]) =>
+            Number(secondColor === ownColor) - Number(firstColor === ownColor));
+}
+
+function renderNutrients(players = getDatapoolPlayers()) {
+    nutrientPlayerListElement.replaceChildren();
+    if (players.length === 0) {
+        nutrientPlayerListElement.append(createElement(
+            'p',
+            'status-message',
+            'Waiting for player data...'
+        ));
+        return;
+    }
+
+    for (const [color, data] of players) {
+        const card = createElement('section', 'nutrient-player-card');
+        card.style.setProperty('--player-color', color);
+        const heading = createElement(
+            'h3',
+            '',
+            `${getDisplayName(data.username)}${color === ownColor ? ' (YOU)' : ''}`
+        );
+        const values = createElement('div', 'nutrient-values');
+        for (const definition of nutrientDefinitions) {
+            const row = createElement('div', 'nutrient-value');
+            const value = data.nutrients?.[definition.key];
+            row.append(
+                createElement('span', '', definition.label),
+                createElement(
+                    'strong',
+                    '',
+                    value == null ? '—' : value.toLocaleString()
+                )
+            );
+            values.append(row);
+        }
+        card.append(heading, values);
+        nutrientPlayerListElement.append(card);
     }
 }
 
@@ -494,6 +581,8 @@ function renderMapSamples() {
 
     if (selectedMapMode === 'heatmap') {
         const radius = 12;
+        const centerOpacity = Math.min(1, 0.08 * heatmapSensitivity);
+        const middleOpacity = Math.min(1, 0.04 * heatmapSensitivity);
         for (const position of positions) {
             const x = ((position.x - MAP_BOUNDS.minX)
                 / (MAP_BOUNDS.maxX - MAP_BOUNDS.minX)) * width;
@@ -502,8 +591,8 @@ function renderMapSamples() {
             const gradient = mapCanvasContext.createRadialGradient(
                 x, y, 0, x, y, radius
             );
-            gradient.addColorStop(0, 'rgba(0, 0, 0, 0.005)');
-            gradient.addColorStop(0.6, 'rgba(0, 0, 0, 0.0025)');
+            gradient.addColorStop(0, `rgba(0, 0, 0, ${centerOpacity})`);
+            gradient.addColorStop(0.6, `rgba(0, 0, 0, ${middleOpacity})`);
             gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
             mapCanvasContext.fillStyle = gradient;
             mapCanvasContext.fillRect(x - radius, y - radius, radius * 2, radius * 2);
@@ -631,6 +720,19 @@ function setPointsOfInterest(points) {
     renderPointsOfInterest();
 }
 
+async function reloadPointsOfInterest() {
+    reloadPointsOfInterestButton.disabled = true;
+
+    try {
+        const points = await window.mapAPI.reloadPointsOfInterest();
+        setPointsOfInterest(points);
+    } catch (error) {
+        console.error('Failed to reload points of interest:', error);
+    } finally {
+        reloadPointsOfInterestButton.disabled = false;
+    }
+}
+
 mapModeRadios.forEach(radio => {
     radio.addEventListener('change', () => {
         if (!radio.checked) return;
@@ -648,6 +750,13 @@ showPointsOfInterestInput.addEventListener('change', () => {
     showPointsOfInterest = showPointsOfInterestInput.checked;
     renderPointsOfInterest();
 });
+heatmapSensitivityInput.addEventListener('input', () => {
+    heatmapSensitivity = Number(heatmapSensitivityInput.value);
+    heatmapSensitivityValue.value = `${heatmapSensitivity.toFixed(1)}x`;
+    renderMapSamples();
+});
+reloadPointsOfInterestButton.addEventListener('click', reloadPointsOfInterest);
+refreshTeleportRequestsButton.addEventListener('click', refreshTeleportRequests);
 
 mapLayerInputs.forEach(input => {
     input.addEventListener('change', () => {
@@ -712,6 +821,21 @@ function formatOfflineDuration(friend) {
 function showFriendsActionStatus(message, state) {
     friendsActionStatusElement.textContent = message;
     friendsActionStatusElement.dataset.state = state;
+}
+
+async function refreshTeleportRequests() {
+    refreshTeleportRequestsButton.disabled = true;
+    showFriendsActionStatus('Refreshing teleport requests...', '');
+
+    try {
+        await window.friendsAPI.refreshTeleportRequests();
+        showFriendsActionStatus('Teleport requests refreshed.', 'success');
+    } catch (error) {
+        console.error('Failed to refresh teleport requests:', error);
+        showFriendsActionStatus(error.message, 'error');
+    } finally {
+        refreshTeleportRequestsButton.disabled = false;
+    }
 }
 
 async function sendTeleportToFriend(discordId, friendName, button) {
@@ -849,7 +973,7 @@ function renderFriendsFetchAge() {
     const totalSeconds = Math.max(0, Math.floor((Date.now() - fetchedAt) / 1000));
     const minutes = Math.floor(totalSeconds / 60);
     const seconds = totalSeconds % 60;
-    friendsFetchAgeElement.textContent = `Friends data fetched ${minutes}m ${seconds}s ago.`;
+    friendsFetchAgeElement.textContent = `Friends data fetched ${seconds}s ago.`;
 }
 
 function setFriendsState(state) {
@@ -872,7 +996,7 @@ function setFriendsState(state) {
 function renderPopulation(updatedAt) {
     const updatedTimestamp = Date.parse(updatedAt);
     populationUpdatedElement.textContent = Number.isFinite(updatedTimestamp)
-        ? `Population data updated ${new Date(updatedTimestamp).toLocaleTimeString()}.`
+        ? `Population data updated ${new Date(updatedTimestamp).toLocaleTimeString('en-US', { hour12: false })}`
         : 'Population data not fetched yet.';
     let totalPopulation = 0;
 
@@ -887,7 +1011,7 @@ function renderPopulation(updatedAt) {
                 limit: populationLimits[name]
             }))
             .filter(entry => Number.isFinite(entry.count) && entry.count > 0)
-            .sort((first, second) => second.count - first.count
+            .sort((first, second) => (second.count / second.limit) - (first.count / first.limit)
                 || first.name.localeCompare(second.name));
         const groupTotal = species.reduce((total, entry) => total + entry.count, 0);
         populationTotalElements[group].textContent = groupTotal.toLocaleString();
@@ -900,17 +1024,18 @@ function renderPopulation(updatedAt) {
 
         for (const entry of species) {
             const hasLimit = typeof entry.limit === 'number' && Number.isFinite(entry.limit);
-            const isOverLimit = hasLimit && entry.count > entry.limit;
+            const isOverLimit = hasLimit && entry.count >= entry.limit;
             const row = createElement(
                 'div',
                 `population-row${isOverLimit ? ' is-over-limit' : ''}`
             );
             const name = createElement('span', 'population-species', entry.name);
+            const pct = entry.count * 100 / entry.limit;
             const count = createElement(
                 'span',
                 'population-count',
                 hasLimit
-                    ? `${entry.count.toLocaleString()} / ${entry.limit.toLocaleString()}`
+                    ? `${entry.count.toLocaleString()} / ${entry.limit.toLocaleString()} (${Math.round(pct)}%)`
                     : entry.count.toLocaleString()
             );
             if (isOverLimit) row.setAttribute('aria-label', `${entry.name} is over its population limit.`);
@@ -969,7 +1094,7 @@ function renderCooldowns() {
     const updatedTimestamp = parseCooldownExpiry(cooldownsUpdatedAt);
     cooldownsUpdatedElement.textContent = updatedTimestamp === null
         ? 'Cooldown data not fetched yet.'
-        : `Cooldown data updated ${new Date(updatedTimestamp).toLocaleTimeString()}.`;
+        : `Cooldown data updated ${new Date(updatedTimestamp).toLocaleTimeString('en-US', { hour12: false })}`;
 
     const now = Date.now();
     for (const definition of cooldownDefinitions) {
@@ -1148,6 +1273,9 @@ function setLatestCombatEvent(event) {
     }
 
     latestCombatEvent = event;
+    if (ownColor && currentDatapool[ownColor]) {
+        currentDatapool[ownColor].latest_combat_event = event;
+    }
     renderDatapool();
 }
 
@@ -1188,6 +1316,18 @@ window.mapAPI.getImageUrls()
     })
     .catch(error => {
         console.error('Failed to retrieve map image paths:', error);
+    });
+
+window.dinosaurAPI.getImageUrls()
+    .then(imageUrls => {
+        if (!imageUrls || typeof imageUrls !== 'object' || Array.isArray(imageUrls)) {
+            throw new TypeError('Received invalid dinosaur image URLs.');
+        }
+        dinosaurImageUrls = imageUrls;
+        renderDatapool();
+    })
+    .catch(error => {
+        console.error('Failed to retrieve dinosaur image URLs:', error);
     });
 
 window.mapAPI.getPointsOfInterest()

@@ -46,7 +46,7 @@ const fs = require('fs/promises');
 const path = require('path');
 const { pathToFileURL } = require('url');
 
-const VERSION = '2.0';
+const VERSION = '2.1';
 const CONFIG_DIRECTORY = app.isPackaged
     ? path.join(path.dirname(process.execPath), 'config')
     : path.join(__dirname, '..', 'config');
@@ -59,6 +59,7 @@ const POINTS_OF_INTEREST_FILE = path.join(
 );
 const POPULATION_LIMITS_FILE = path.join(CONFIG_DIRECTORY, 'population-limits.json');
 const PLAYER_SERVER_CONFIG_FILE = path.join(CONFIG_DIRECTORY, 'environment', 'player-server.json');
+const DINOSAUR_ASSET_DIRECTORY = path.join(__dirname, '..', 'assets', 'dinosaurs');
 const MAP_IMAGE_FILES = [
     'world-map.png',
     'migration-layer.png',
@@ -187,7 +188,8 @@ async function refreshPlayerData() {
 
     const { data, invalidFields } = normalizePlayerData(
         nerfApiStore.getPlaytimeAndLevel(),
-        nerfApiStore.getMiscInformation()
+        nerfApiStore.getMiscInformation(),
+        nerfApiStore.getLatestCombatEvent()
     );
     if (!data) {
         if (!playerDataWarningShown) {
@@ -344,6 +346,12 @@ ipcMain.handle('map:get-heatmap-positions', () => latestHeatmapPositions);
 
 ipcMain.handle('map:get-points-of-interest', () => latestPointsOfInterest);
 
+ipcMain.handle('map:reload-points-of-interest', async () => {
+    const pointsOfInterest = await loadPointsOfInterest();
+    latestPointsOfInterest = pointsOfInterest;
+    return pointsOfInterest;
+});
+
 ipcMain.handle('map:get-image-urls', () => Object.fromEntries(
     MAP_IMAGE_FILES.map(fileName => [
         fileName,
@@ -351,7 +359,29 @@ ipcMain.handle('map:get-image-urls', () => Object.fromEntries(
     ])
 ));
 
+ipcMain.handle('players:get-dinosaur-image-urls', async () => {
+    const files = await fs.readdir(DINOSAUR_ASSET_DIRECTORY, { withFileTypes: true });
+    return Object.fromEntries(files
+        .filter(file => file.isFile() && path.extname(file.name).toLowerCase() === '.png')
+        .map(file => [
+            path.basename(file.name, path.extname(file.name)).toLowerCase(),
+            pathToFileURL(path.join(DINOSAUR_ASSET_DIRECTORY, file.name)).href
+        ]));
+});
+
 ipcMain.handle('friends:get-state', () => latestFriendsState);
+
+ipcMain.handle('friends:refresh-teleport-requests', async () => {
+    const refreshed = await nerfApiStore.refreshPendingTeleportRequests();
+    if (!refreshed) {
+        throw new Error('Failed to refresh pending teleport requests.');
+    }
+
+    publishFriendsState({
+        ...latestFriendsState,
+        pendingTeleports: nerfApiStore.getPendingTeleportRequests() || []
+    });
+});
 
 ipcMain.handle('population:get-state', () => latestPopulationState);
 
@@ -423,7 +453,7 @@ function createWindow() {
         minWidth: 840,
         minHeight: 480,
         backgroundColor: '#14171c',
-        title: `TheIsle Nerf Dash ${VERSION}`,
+        title: `TheIsle Nerf Dashboard v${VERSION}`,
         show: false,
         autoHideMenuBar: true,
 

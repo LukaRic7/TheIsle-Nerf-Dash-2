@@ -313,8 +313,48 @@ body {
     accent-color: var(--accent);
 }
 
+.heatmap-sensitivity-control {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 16px;
+    color: var(--text-secondary);
+    font-size: 13px;
+}
+
+.heatmap-sensitivity-control output {
+    color: var(--text-primary);
+    font-variant-numeric: tabular-nums;
+}
+
+.heatmap-sensitivity-control input {
+    grid-column: 1 / -1;
+    width: 100%;
+    accent-color: var(--accent);
+}
+
 .map-overlay-toggle {
     margin: 4px 0 12px;
+}
+
+.panel-refresh-button {
+    padding: 8px 12px;
+    border: 1px solid var(--border-color);
+    border-radius: 5px;
+    background: #343a44;
+    color: var(--text-primary);
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.panel-refresh-button:hover:not(:disabled) {
+    filter: brightness(1.15);
+}
+
+.panel-refresh-button:disabled {
+    color: #747d89;
+    cursor: wait;
 }
 
 .map-help {
@@ -338,6 +378,9 @@ body {
 }
 
 .player-card {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
     display: flex;
     min-width: 0;
     flex-direction: column;
@@ -348,6 +391,26 @@ body {
     border-radius: 7px;
     background: linear-gradient(135deg, #222832, #1a1e24 58%);
     box-shadow: 0 3px 8px rgb(0 0 0 / 16%);
+}
+
+.player-card::before {
+    position: absolute;
+    inset: 0 0 0 auto;
+    z-index: -1;
+    width: 65%;
+    background-image: var(--dinosaur-image);
+    background-position: right center;
+    background-repeat: no-repeat;
+    background-size: contain;
+    content: "";
+    opacity: 0.13;
+    pointer-events: none;
+    mask-image: linear-gradient(to right, transparent, #000 45%);
+}
+
+.player-card > * {
+    position: relative;
+    z-index: 1;
 }
 
 .player-card.is-self {
@@ -397,7 +460,29 @@ body {
     width: 14px;
     height: 14px;
     flex: 0 0 auto;
+    object-fit: contain;
+}
+
+.player-badges {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 4px;
     margin-left: auto;
+}
+
+.player-inline-resource {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    color: var(--text-secondary);
+    font-size: 9px;
+    font-variant-numeric: tabular-nums;
+}
+
+.player-inline-resource img {
+    width: 12px;
+    height: 12px;
     object-fit: contain;
 }
 
@@ -479,6 +564,49 @@ body {
     gap: 3px;
 }
 
+.nutrients-panel h2 {
+    margin: 0 0 12px;
+    font-size: 17px;
+}
+
+.nutrient-player-list {
+    display: grid;
+    gap: 10px;
+}
+
+.nutrient-player-card {
+    padding: 10px;
+    border: 1px solid var(--border-color);
+    border-left: 3px solid var(--player-color);
+    border-radius: 6px;
+    background: #14171c;
+}
+
+.nutrient-player-card h3 {
+    margin: 0 0 8px;
+    color: var(--text-primary);
+    font-size: 13px;
+}
+
+.nutrient-values {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px 12px;
+}
+
+.nutrient-value {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    color: var(--text-secondary);
+    font-size: 11px;
+}
+
+.nutrient-value strong {
+    color: var(--text-primary);
+    font-variant-numeric: tabular-nums;
+}
+
 .player-stat {
     display: grid;
     height: 11px;
@@ -545,6 +673,13 @@ body {
     font-size: 17px;
 }
 
+.friends-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
 .friends-fetch-age,
 .friends-action-status {
     margin: 0;
@@ -553,7 +688,7 @@ body {
 }
 
 .friends-fetch-age {
-    margin-bottom: 12px;
+    margin-bottom: 0;
 }
 
 .friends-action-status {
@@ -724,7 +859,7 @@ body {
 
 .friend-actions {
     display: flex;
-    flex-direction: column;
+    flex-direction: row;
     gap: 5px;
 }
 
