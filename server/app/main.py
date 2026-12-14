@@ -257,6 +257,10 @@ class PlayerServer:
         combat_event = data["latest_combat_event"]
         if combat_event is not None and not isinstance(combat_event, dict):
             raise ValueError("invalid_latest_combat_event")
+        if combat_event is not None:
+            other_player_name = combat_event.get("otherPlayerName")
+            if other_player_name is not None and not isinstance(other_player_name, str):
+                raise ValueError("invalid_combat_event_other_player_name")
 
         return data
 

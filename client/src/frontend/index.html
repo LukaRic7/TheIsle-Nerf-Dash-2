@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>TheIsle Nerf Dashboard v2.1</title>
+    <title>TheIsle Nerf Dashboard v2.2</title>
     <link rel="stylesheet" href="./variables.css">
     <link rel="stylesheet" href="./styles.css">
 </head>
@@ -66,26 +66,36 @@
 
             <aside class="side-panel">
                 <section class="panel-content map-panel" id="map-panel">
+                    <p class="displayed-dot-count" id="displayed-dot-count">Displayed dots: 0</p>
                     <fieldset class="map-control-group">
                         <legend>Position display</legend>
                         <label class="map-control-option">
                             <input type="radio" name="map-mode" value="heatmap">
-                            <span>Non-normalized Heatmap</span>
+                            <span>Normalized Heatmap</span>
                         </label>
                         <label class="map-control-option">
                             <input type="radio" name="map-mode" value="dots">
                             <span>Dot Sample Pool</span>
                         </label>
                         <label class="map-control-option">
+                            <input type="radio" name="map-mode" value="persistent">
+                            <span>Persistant Dots</span>
+                        </label>
+                        <label class="persistent-dot-threshold-control" id="persistent-dot-threshold-control">
+                            <span>Minimum occurrences</span>
+                            <output id="persistent-dot-threshold-value" for="persistent-dot-threshold">5</output>
+                            <input id="persistent-dot-threshold" type="range" min="5" max="30" step="1" value="5">
+                        </label>
+                        <label class="persistent-dot-threshold-control" id="persistent-dot-wiggle-control">
+                            <span>Wiggle room (position units)</span>
+                            <output id="persistent-dot-wiggle-value" for="persistent-dot-wiggle">0</output>
+                            <input id="persistent-dot-wiggle" type="range" min="0" max="500" step="10" value="0">
+                        </label>
+                        <label class="map-control-option">
                             <input type="radio" name="map-mode" value="diffed" checked>
                             <span>Diffed Dots</span>
                         </label>
                     </fieldset>
-                    <label class="heatmap-sensitivity-control" for="heatmap-sensitivity">
-                        <span>Heatmap sensitivity</span>
-                        <output id="heatmap-sensitivity-value" for="heatmap-sensitivity">0.5x</output>
-                        <input id="heatmap-sensitivity" type="range" min="0" max="3" step="0.1" value="0.5">
-                    </label>
                     <label class="map-control-option map-overlay-toggle">
                         <input id="show-map-overlay" type="checkbox" checked>
                         <span>Show heatmap overlay</span>
@@ -247,6 +257,8 @@
     </div>
 
     <script src="../services/skin-presets.js"></script>
+    <script src="./combat-event.js"></script>
+    <script src="./map-samples.js"></script>
     <script src="./renderer.js"></script>
 </body>
 

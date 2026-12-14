@@ -8,3 +8,4 @@ release/
 tests/
 test/
 test_player_data_validation.py
+*.test.js

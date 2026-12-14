@@ -17,13 +17,22 @@ const mapOverlay = document.getElementById('map-overlay');
 const pointsOfInterestOverlay = document.getElementById('poi-overlay');
 const mapDataCanvas = document.getElementById('map-data-overlay');
 const mapCanvasContext = mapDataCanvas.getContext('2d');
+const heatmapDensityCanvas = document.createElement('canvas');
+const heatmapDensityContext = heatmapDensityCanvas.getContext('2d');
 const mapDotCanvas = document.getElementById('map-dot-overlay');
 const mapDotCanvasContext = mapDotCanvas.getContext('2d');
 const mapModeRadios = document.querySelectorAll('input[name="map-mode"]');
 const showMapOverlayInput = document.getElementById('show-map-overlay');
 const showPointsOfInterestInput = document.getElementById('show-points-of-interest');
-const heatmapSensitivityInput = document.getElementById('heatmap-sensitivity');
-const heatmapSensitivityValue = document.getElementById('heatmap-sensitivity-value');
+const displayedDotsCountElement = document.getElementById('displayed-dot-count');
+const persistentDotThresholdInput = document.getElementById('persistent-dot-threshold');
+const persistentDotThresholdValue = document.getElementById('persistent-dot-threshold-value');
+const persistentDotThresholdControl = document.getElementById(
+    'persistent-dot-threshold-control'
+);
+const persistentDotWiggleInput = document.getElementById('persistent-dot-wiggle');
+const persistentDotWiggleValue = document.getElementById('persistent-dot-wiggle-value');
+const persistentDotWiggleControl = document.getElementById('persistent-dot-wiggle-control');
 const reloadPointsOfInterestButton = document.getElementById('reload-points-of-interest');
 const mapLayerInputs = document.querySelectorAll('[data-map-layer]');
 const nutrientPlayerListElement = document.getElementById('nutrient-player-list');
@@ -59,6 +68,14 @@ const MAP_BOUNDS = {
     minX: -502000,
     maxX: 602000
 };
+const HEATMAP_GRADIENT = [
+    [0, 0, 0],
+    [255, 0, 0],
+    [255, 255, 0],
+    [0, 255, 0]
+];
+const HEATMAP_RADIUS_FRACTION = 0.036;
+const HEATMAP_BLUR_FRACTION = 0.2;
 
 const playerStats = [
     { key: 'health', label: 'Health', image: 'health.png' },
@@ -127,7 +144,8 @@ let showPointsOfInterest = false;
 let heatmapSnapshots = [];
 let selectedMapMode = 'diffed';
 let showMapOverlay = true;
-let heatmapSensitivity = Number(heatmapSensitivityInput.value);
+let persistentDotThreshold = Number(persistentDotThresholdInput.value);
+let persistentDotWiggle = Number(persistentDotWiggleInput.value);
 let receivedHeatmapUpdate = false;
 let mapZoom = 1;
 let mapPanX = 0;
@@ -201,56 +219,6 @@ function renderStat(data, definition) {
     const valueLabel = createElement('span', 'stat-value', `${value.toFixed(1)}%`);
     stat.append(icon, label, track, valueLabel);
     return stat;
-}
-
-function formatCombatEvent(event) {
-    if (!event || typeof event !== 'object' || Array.isArray(event)) {
-        return { message: 'No recent combat event.', type: null };
-    }
-
-    const formatDinosaur = (dinosaur, growth) => {
-        const name = typeof dinosaur === 'string' && dinosaur.trim()
-            ? dinosaur.trim()
-            : 'Unknown dinosaur';
-        const percent = growth == null ? null : Number(growth);
-        return `${name}${Number.isFinite(percent) ? ` (${percent}%)` : ''}`;
-    };
-
-    let message;
-    let type = null;
-    if (event.type === 'kill') {
-        message = `Killed ${formatDinosaur(event.otherDino, event.otherGrowth)} as `
-            + formatDinosaur(event.playerDino, event.playerGrowth);
-        type = 'kill';
-    } else if (event.type === 'death' && event.otherIsNaturalCause === true) {
-        message = `Died to Natural causes as ${formatDinosaur(
-            event.playerDino,
-            event.playerGrowth
-        )}`;
-        type = 'death';
-    } else if (event.type === 'death') {
-        message = `Died to ${formatDinosaur(event.otherDino, event.otherGrowth)} as `
-            + formatDinosaur(event.playerDino, event.playerGrowth);
-        type = 'death';
-    } else {
-        return { message: 'Latest combat event unavailable.', type: null };
-    }
-
-    const timeAgo = formatCombatEventAge(event.timestamp);
-    if (timeAgo) message += ` (${timeAgo})`;
-    return { message, type };
-}
-
-function formatCombatEventAge(timestamp) {
-    const timestampMs = typeof timestamp === 'number'
-        ? (timestamp < 100_000_000_000 ? timestamp * 1000 : timestamp)
-        : Date.parse(timestamp);
-    if (!Number.isFinite(timestampMs)) return null;
-
-    const elapsedSeconds = Math.max(0, Math.floor((Date.now() - timestampMs) / 1000));
-    if (elapsedSeconds >= 3600) return `${Math.floor(elapsedSeconds / 3600)}h ago`;
-    if (elapsedSeconds >= 60) return `${Math.floor(elapsedSeconds / 60)}m ago`;
-    return `${elapsedSeconds}s ago`;
 }
 
 function renderCombatEvent(combatEvent) {
@@ -556,7 +524,10 @@ function renderMapSamples() {
     const height = mapDataCanvas.clientHeight;
     const dotWidth = mapDotCanvas.clientWidth;
     const dotHeight = mapDotCanvas.clientHeight;
-    if (width === 0 || height === 0 || dotWidth === 0 || dotHeight === 0) return;
+    if (width === 0 || height === 0 || dotWidth === 0 || dotHeight === 0) {
+        displayedDotsCountElement.textContent = 'Displayed dots: 0';
+        return;
+    }
 
     const pixelRatio = window.devicePixelRatio || 1;
     const canvasWidth = Math.round(width * pixelRatio);
@@ -576,32 +547,87 @@ function renderMapSamples() {
     mapCanvasContext.clearRect(0, 0, width, height);
     mapDotCanvasContext.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
     mapDotCanvasContext.clearRect(0, 0, dotWidth, dotHeight);
-    if (!showMapOverlay || heatmapSnapshots.length === 0) return;
+    if (!showMapOverlay || heatmapSnapshots.length === 0) {
+        displayedDotsCountElement.textContent = 'Displayed dots: 0';
+        return;
+    }
 
     const latest = heatmapSnapshots[heatmapSnapshots.length - 1];
     const previous = heatmapSnapshots.length > 1 ? heatmapSnapshots[0] : [];
     const positions = selectedMapMode === 'diffed'
         ? getDiffedPositions(previous, latest)
-        : latest.filter(isValidHeatmapPosition);
+        : selectedMapMode === 'persistent'
+            ? getPersistentPositions(
+                latest.filter(isValidHeatmapPosition),
+                persistentDotThreshold,
+                persistentDotWiggle
+            )
+            : latest.filter(isValidHeatmapPosition);
+    const displayedDotsCount = selectedMapMode === 'heatmap'
+        ? latest.length
+        : positions.length;
+    displayedDotsCountElement.textContent = `Displayed dots: ${displayedDotsCount}`;
 
     if (selectedMapMode === 'heatmap') {
-        const radius = 12;
-        const centerOpacity = Math.min(1, 0.005 * heatmapSensitivity);
-        const middleOpacity = Math.min(1, 0.0025 * heatmapSensitivity);
+        if (heatmapDensityCanvas.width !== canvasWidth
+            || heatmapDensityCanvas.height !== canvasHeight) {
+            heatmapDensityCanvas.width = canvasWidth;
+            heatmapDensityCanvas.height = canvasHeight;
+        }
+
+        heatmapDensityContext.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+        heatmapDensityContext.clearRect(0, 0, width, height);
+        heatmapDensityContext.globalCompositeOperation = 'lighter';
+        const radius = width * HEATMAP_RADIUS_FRACTION;
         for (const position of positions) {
             const x = ((position.x - MAP_BOUNDS.minX)
                 / (MAP_BOUNDS.maxX - MAP_BOUNDS.minX)) * width;
             const y = ((position.y - MAP_BOUNDS.minY)
                 / (MAP_BOUNDS.maxY - MAP_BOUNDS.minY)) * height;
-            const gradient = mapCanvasContext.createRadialGradient(
+            const gradient = heatmapDensityContext.createRadialGradient(
                 x, y, 0, x, y, radius
             );
-            gradient.addColorStop(0, `rgba(0, 0, 0, ${centerOpacity})`);
-            gradient.addColorStop(0.6, `rgba(0, 0, 0, ${middleOpacity})`);
-            gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
-            mapCanvasContext.fillStyle = gradient;
-            mapCanvasContext.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+            gradient.addColorStop(0, 'rgba(255, 255, 255, 0.012)');
+            gradient.addColorStop(0.55, 'rgba(255, 255, 255, 0.005)');
+            gradient.addColorStop(1, 'rgba(255, 255, 255, 0)');
+            heatmapDensityContext.fillStyle = gradient;
+            heatmapDensityContext.fillRect(x - radius, y - radius, radius * 2, radius * 2);
         }
+
+        mapCanvasContext.setTransform(1, 0, 0, 1, 0, 0);
+        mapCanvasContext.filter = `blur(${radius * HEATMAP_BLUR_FRACTION * pixelRatio}px)`;
+        mapCanvasContext.drawImage(heatmapDensityCanvas, 0, 0);
+        mapCanvasContext.filter = 'none';
+
+        const image = mapCanvasContext.getImageData(0, 0, canvasWidth, canvasHeight);
+        const pixels = image.data;
+        let maximumDensity = 0;
+        for (let index = 3; index < pixels.length; index += 4) {
+            maximumDensity = Math.max(maximumDensity, pixels[index]);
+        }
+        if (maximumDensity === 0) return;
+
+        const minimumDensity = maximumDensity * 0.08;
+        const densityRange = maximumDensity - minimumDensity;
+        for (let index = 0; index < pixels.length; index += 4) {
+            const density = pixels[index + 3];
+            if (density === 0) continue;
+
+            const intensity = Math.max(
+                0,
+                Math.min(1, (density - minimumDensity) / densityRange)
+            );
+            const gradientPosition = intensity * 3;
+            const stop = Math.min(2, Math.floor(gradientPosition));
+            const blend = gradientPosition - stop;
+            const startColor = HEATMAP_GRADIENT[stop];
+            const endColor = HEATMAP_GRADIENT[stop + 1];
+            pixels[index] = startColor[0] + (endColor[0] - startColor[0]) * blend;
+            pixels[index + 1] = startColor[1] + (endColor[1] - startColor[1]) * blend;
+            pixels[index + 2] = startColor[2] + (endColor[2] - startColor[2]) * blend;
+            pixels[index + 3] = 36 + intensity * 184;
+        }
+        mapCanvasContext.putImageData(image, 0, 0);
         return;
     }
 
@@ -742,6 +768,14 @@ mapModeRadios.forEach(radio => {
     radio.addEventListener('change', () => {
         if (!radio.checked) return;
         selectedMapMode = radio.value;
+        persistentDotThresholdControl.classList.toggle(
+            'is-visible',
+            selectedMapMode === 'persistent'
+        );
+        persistentDotWiggleControl.classList.toggle(
+            'is-visible',
+            selectedMapMode === 'persistent'
+        );
         renderMapSamples();
     });
 });
@@ -755,9 +789,14 @@ showPointsOfInterestInput.addEventListener('change', () => {
     showPointsOfInterest = showPointsOfInterestInput.checked;
     renderPointsOfInterest();
 });
-heatmapSensitivityInput.addEventListener('input', () => {
-    heatmapSensitivity = Number(heatmapSensitivityInput.value);
-    heatmapSensitivityValue.value = `${heatmapSensitivity.toFixed(1)}x`;
+persistentDotThresholdInput.addEventListener('input', () => {
+    persistentDotThreshold = Number(persistentDotThresholdInput.value);
+    persistentDotThresholdValue.value = `${persistentDotThreshold}`;
+    renderMapSamples();
+});
+persistentDotWiggleInput.addEventListener('input', () => {
+    persistentDotWiggle = Number(persistentDotWiggleInput.value);
+    persistentDotWiggleValue.value = `${persistentDotWiggle}`;
     renderMapSamples();
 });
 reloadPointsOfInterestButton.addEventListener('click', reloadPointsOfInterest);

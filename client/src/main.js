@@ -46,7 +46,7 @@ const fs = require('fs/promises');
 const path = require('path');
 const { pathToFileURL } = require('url');
 
-const VERSION = '2.1';
+const VERSION = '2.2';
 const CONFIG_DIRECTORY = app.isPackaged
     ? path.join(path.dirname(process.execPath), 'config')
     : path.join(__dirname, '..', 'config');

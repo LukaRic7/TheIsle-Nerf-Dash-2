@@ -300,6 +300,13 @@ body {
     font-weight: 600;
 }
 
+.displayed-dot-count {
+    margin: 0 0 8px;
+    color: var(--text-primary);
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+}
+
 .map-control-option {
     display: flex;
     align-items: center;
@@ -313,22 +320,26 @@ body {
     accent-color: var(--accent);
 }
 
-.heatmap-sensitivity-control {
-    display: grid;
+.persistent-dot-threshold-control {
+    display: none;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
     gap: 8px;
-    margin: 0 0 16px;
+    margin: 0 0 4px;
     color: var(--text-secondary);
     font-size: 13px;
 }
 
-.heatmap-sensitivity-control output {
+.persistent-dot-threshold-control.is-visible {
+    display: grid;
+}
+
+.persistent-dot-threshold-control output {
     color: var(--text-primary);
     font-variant-numeric: tabular-nums;
 }
 
-.heatmap-sensitivity-control input {
+.persistent-dot-threshold-control input {
     grid-column: 1 / -1;
     width: 100%;
     accent-color: var(--accent);
