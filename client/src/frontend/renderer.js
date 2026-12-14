@@ -24,6 +24,7 @@ const mapDotCanvasContext = mapDotCanvas.getContext('2d');
 const mapModeRadios = document.querySelectorAll('input[name="map-mode"]');
 const showMapOverlayInput = document.getElementById('show-map-overlay');
 const showPointsOfInterestInput = document.getElementById('show-points-of-interest');
+const showPlayerPositionsInput = document.getElementById('show-player-positions');
 const displayedDotsCountElement = document.getElementById('displayed-dot-count');
 const persistentDotThresholdInput = document.getElementById('persistent-dot-threshold');
 const persistentDotThresholdValue = document.getElementById('persistent-dot-threshold-value');
@@ -33,7 +34,11 @@ const persistentDotThresholdControl = document.getElementById(
 const persistentDotWiggleInput = document.getElementById('persistent-dot-wiggle');
 const persistentDotWiggleValue = document.getElementById('persistent-dot-wiggle-value');
 const persistentDotWiggleControl = document.getElementById('persistent-dot-wiggle-control');
-const reloadPointsOfInterestButton = document.getElementById('reload-points-of-interest');
+const pointsOfInterestForm = document.getElementById('poi-form');
+const pointsOfInterestNameInput = document.getElementById('poi-name');
+const pointsOfInterestLocationInput = document.getElementById('poi-location');
+const pointsOfInterestStatusElement = document.getElementById('poi-status');
+const pointsOfInterestListElement = document.getElementById('poi-list');
 const mapLayerInputs = document.querySelectorAll('[data-map-layer]');
 const nutrientPlayerListElement = document.getElementById('nutrient-player-list');
 const onlineFriendsListElement = document.getElementById('online-friends-list');
@@ -78,11 +83,11 @@ const HEATMAP_RADIUS_FRACTION = 0.036;
 const HEATMAP_BLUR_FRACTION = 0.2;
 
 const playerStats = [
-    { key: 'health', label: 'Health', image: 'health.png' },
-    { key: 'stamina', label: 'Stamina', image: 'stamina.png' },
-    { key: 'hunger', label: 'Hunger', image: 'food.png' },
-    { key: 'thirst', label: 'Thirst', image: 'water.png' },
-    { key: 'growth', label: 'Growth', image: 'growth.png' }
+    { key: 'health', label: 'Health', image: 'health.png', target: 100 },
+    { key: 'stamina', label: 'Stamina', image: 'stamina.png', target: 100 },
+    { key: 'hunger', label: 'Hunger', image: 'food.png', target: 0 },
+    { key: 'thirst', label: 'Thirst', image: 'water.png', target: 0 },
+    { key: 'growth', label: 'Growth', image: 'growth.png', targets: [75, 87.5, 100] }
 ];
 
 const populationSpecies = {
@@ -137,10 +142,12 @@ const nutrientDefinitions = [
 ];
 
 let currentDatapool = {};
+const statRegressionTracker = createStatRegressionTracker();
 let ownColor = null;
 let receivedCombatEventUpdate = false;
 let pointsOfInterest = {};
 let showPointsOfInterest = false;
+let showPlayerPositions = true;
 let heatmapSnapshots = [];
 let selectedMapMode = 'diffed';
 let showMapOverlay = true;
@@ -195,7 +202,21 @@ function getPercent(value) {
     return Math.max(0, Math.min(100, percent));
 }
 
-function renderStat(data, definition) {
+function formatRegressionTime(color, data, definition, target) {
+    const direction = target > 0 ? '↑' : '↓';
+    const seconds = statRegressionTracker.getSecondsUntil(
+        color,
+        definition.key,
+        data[definition.key],
+        target
+    );
+    if (seconds === null) return `${direction}-m -s`;
+
+    const minutes = Math.floor(seconds / 60);
+    return `${direction}${minutes}m ${seconds % 60}s`;
+}
+
+function renderStat(data, definition, color) {
     const value = getPercent(data[definition.key]);
     const stat = createElement('div', 'player-stat');
     stat.title = definition.label;
@@ -217,8 +238,29 @@ function renderStat(data, definition) {
     track.append(bar);
 
     const valueLabel = createElement('span', 'stat-value', `${value.toFixed(1)}%`);
-    stat.append(icon, label, track, valueLabel);
+    const regression = createElement('span', 'stat-regression');
+    regression.dataset.color = color;
+    regression.dataset.stat = definition.key;
+    const target = definition.targets
+        ? getNextGrowthTarget(data[definition.key])
+        : definition.target;
+    regression.dataset.regressionTarget = String(target ?? 100);
+
+    stat.append(icon, label, track, valueLabel, regression);
     return stat;
+}
+
+function updateStatRegressionTimes() {
+    for (const element of document.querySelectorAll('.stat-regression')) {
+        const color = element.dataset.color;
+        const data = currentDatapool[color];
+        const key = element.dataset.stat;
+        const target = Number(element.dataset.regressionTarget);
+        if (!data || !key || !Number.isFinite(target)) continue;
+
+        element.textContent = formatRegressionTime(color, data, { key }, target);
+        element.title = `Time to ${target}%`;
+    }
 }
 
 function renderCombatEvent(combatEvent) {
@@ -284,6 +326,22 @@ function renderPlayer(color, data) {
     header.append(badges);
 
     const dinosaur = createElement('p', 'player-dinosaur', data.current_dino);
+    const actions = color === ownColor ? createElement('div', 'player-actions') : null;
+    if (actions) {
+        const parkButton = createElement(
+            'button',
+            'player-action-button',
+            'Park Dinosaur'
+        );
+        parkButton.type = 'button';
+        const actionStatus = createElement('span', 'player-action-status');
+        actionStatus.setAttribute('aria-live', 'polite');
+        parkButton.addEventListener('click', () => {
+            storeOwnDinosaur(parkButton, actionStatus);
+        });
+        actions.append(parkButton, actionStatus);
+    }
+
     const resources = createElement('div', 'player-resources');
     const resourceElements = [];
     for (const [image, amount] of [
@@ -297,10 +355,9 @@ function renderPlayer(color, data) {
         resource.append(icon, createElement('span', '', amount.toLocaleString()));
         resourceElements.push(resource);
     }
-    resources.classList.add('has-combat-event');
     resources.append(
         resourceElements[0],
-        renderCombatEvent(data.latest_combat_event),
+        actions || createElement('span', 'player-action-spacer'),
         resourceElements[1]
     );
 
@@ -315,26 +372,12 @@ function renderPlayer(color, data) {
 
     const stats = createElement('div', 'player-stats');
     for (const definition of playerStats) {
-        stats.append(renderStat(data, definition));
+        stats.append(renderStat(data, definition, color));
     }
 
-    card.append(header, dinosaur, resources, playtime, stats);
-    if (color === ownColor) {
-        const actions = createElement('div', 'player-actions');
-        const parkButton = createElement(
-            'button',
-            'player-action-button',
-            'Park Dinosaur'
-        );
-        parkButton.type = 'button';
-        const actionStatus = createElement('span', 'player-action-status');
-        actionStatus.setAttribute('aria-live', 'polite');
-        parkButton.addEventListener('click', () => {
-            storeOwnDinosaur(parkButton, actionStatus);
-        });
-        actions.append(parkButton, actionStatus);
-        card.append(actions);
-    }
+    const combatEventRow = createElement('div', 'combat-event-row');
+    combatEventRow.append(renderCombatEvent(data.latest_combat_event));
+    card.append(header, dinosaur, resources, playtime, stats, combatEventRow);
     return card;
 }
 
@@ -375,6 +418,14 @@ function renderDatapool() {
 
     for (const [color, data] of players) {
         playerGrid.append(renderPlayer(color, data));
+    }
+    updateStatRegressionTimes();
+}
+
+function recordStatRegressionSamples(datapool) {
+    const timestamp = Date.now();
+    for (const [color, data] of Object.entries(datapool)) {
+        statRegressionTracker.recordPlayer(color, data, timestamp);
     }
 }
 
@@ -438,6 +489,7 @@ function getMapScreenPosition(x, y) {
 
 function renderMapPlayerLocations() {
     mapOverlay.replaceChildren();
+    if (!showPlayerPositions) return;
     const players = Object.entries(currentDatapool)
         .filter(([color]) => /^#[0-9a-f]{6}$/i.test(color));
     for (const [color, data] of players) {
@@ -749,20 +801,117 @@ function setPointsOfInterest(points) {
 
     pointsOfInterest = points;
     renderPointsOfInterest();
+    renderPointsOfInterestList();
 }
 
-async function reloadPointsOfInterest() {
-    reloadPointsOfInterestButton.disabled = true;
+function renderPointsOfInterestList() {
+    pointsOfInterestListElement.replaceChildren();
+    for (const [name, location] of Object.entries(pointsOfInterest)) {
+        const row = createElement('div', 'poi-list-item');
+        const details = createElement('div', 'poi-list-details');
+        const nameInput = createElement('input', 'poi-rename-input');
+        nameInput.type = 'text';
+        nameInput.maxLength = 80;
+        nameInput.value = name;
+        nameInput.setAttribute('aria-label', `Rename ${name}`);
+        details.append(
+            nameInput,
+            createElement('span', 'poi-list-coordinates', `${location.x}, ${location.y}`)
+        );
 
-    try {
-        const points = await window.mapAPI.reloadPointsOfInterest();
-        setPointsOfInterest(points);
-    } catch (error) {
-        console.error('Failed to reload points of interest:', error);
-    } finally {
-        reloadPointsOfInterestButton.disabled = false;
+        const actions = createElement('div', 'poi-list-actions');
+        const renameButton = createElement('button', 'panel-refresh-button', 'Rename');
+        renameButton.type = 'button';
+        renameButton.addEventListener('click', () => {
+            const newName = nameInput.value.trim();
+            if (!newName) {
+                showPointsOfInterestStatus('Enter a name for this point.', 'error');
+                return;
+            }
+            if (newName !== name && Object.prototype.hasOwnProperty.call(pointsOfInterest, newName)) {
+                showPointsOfInterestStatus('A point with that name already exists.', 'error');
+                return;
+            }
+
+            const updatedPoints = Object.fromEntries(Object.entries(pointsOfInterest).map(
+                ([existingName, coordinates]) => [
+                    existingName === name ? newName : existingName,
+                    coordinates
+                ]
+            ));
+            savePointsOfInterest(updatedPoints);
+        });
+
+        const deleteButton = createElement('button', 'panel-refresh-button', 'Delete');
+        deleteButton.type = 'button';
+        deleteButton.addEventListener('click', () => {
+            const updatedPoints = Object.fromEntries(
+                Object.entries(pointsOfInterest).filter(([existingName]) => existingName !== name)
+            );
+            savePointsOfInterest(updatedPoints);
+        });
+
+        actions.append(renameButton, deleteButton);
+        row.append(details, actions);
+        pointsOfInterestListElement.append(row);
     }
 }
+
+function showPointsOfInterestStatus(message, state) {
+    pointsOfInterestStatusElement.textContent = message;
+    pointsOfInterestStatusElement.dataset.state = state;
+}
+
+async function savePointsOfInterest(points) {
+    const buttons = pointsOfInterestForm.querySelectorAll('button');
+    buttons.forEach(button => { button.disabled = true; });
+    pointsOfInterestListElement.querySelectorAll('button').forEach(button => {
+        button.disabled = true;
+    });
+
+    try {
+        const savedPoints = await window.mapAPI.savePointsOfInterest(points);
+        setPointsOfInterest(savedPoints);
+        showPointsOfInterestStatus('Points of interest saved.', 'success');
+        return true;
+    } catch (error) {
+        console.error('Failed to save points of interest:', error);
+        showPointsOfInterestStatus(error.message, 'error');
+        return false;
+    } finally {
+        buttons.forEach(button => { button.disabled = false; });
+        pointsOfInterestListElement.querySelectorAll('button').forEach(button => {
+            button.disabled = false;
+        });
+    }
+}
+
+pointsOfInterestForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    const name = pointsOfInterestNameInput.value.trim();
+    if (!name) {
+        showPointsOfInterestStatus('Enter a name for this point.', 'error');
+        return;
+    }
+    if (Object.prototype.hasOwnProperty.call(pointsOfInterest, name)) {
+        showPointsOfInterestStatus('A point with that name already exists.', 'error');
+        return;
+    }
+
+    try {
+        const location = parsePastedLocation(pointsOfInterestLocationInput.value);
+        if (await savePointsOfInterest({ ...pointsOfInterest, [name]: location })) {
+            pointsOfInterestForm.reset();
+        }
+    } catch (error) {
+        showPointsOfInterestStatus(error.message, 'error');
+    }
+});
+
+showPlayerPositionsInput.addEventListener('change', () => {
+    showPlayerPositions = showPlayerPositionsInput.checked;
+    renderMapPlayerLocations();
+});
 
 mapModeRadios.forEach(radio => {
     radio.addEventListener('change', () => {
@@ -799,7 +948,6 @@ persistentDotWiggleInput.addEventListener('input', () => {
     persistentDotWiggleValue.value = `${persistentDotWiggle}`;
     renderMapSamples();
 });
-reloadPointsOfInterestButton.addEventListener('click', reloadPointsOfInterest);
 refreshTeleportRequestsButton.addEventListener('click', refreshTeleportRequests);
 
 mapLayerInputs.forEach(input => {
@@ -1326,6 +1474,7 @@ window.playerServerAPI.onStatus(renderPlayerServerStatus);
 window.playerServerAPI.onDatapool(datapool => {
     if (!datapool || typeof datapool !== 'object' || Array.isArray(datapool)) return;
     currentDatapool = datapool;
+    recordStatRegressionSamples(datapool);
     renderDatapool();
 });
 window.playerServerAPI.onCombatEvent(event => {
@@ -1435,7 +1584,9 @@ window.skinsAPI.getPresets()
 window.playerServerAPI.getState()
     .then(({ status, datapool, latestCombatEvent: combatEvent }) => {
         currentDatapool = datapool || {};
+        recordStatRegressionSamples(currentDatapool);
         renderPlayerServerStatus(status);
+        renderDatapool();
         if (!receivedCombatEventUpdate) {
             setLatestCombatEvent(combatEvent ?? null);
         }
@@ -1446,6 +1597,7 @@ window.playerServerAPI.getState()
 
 renderDatapool();
 renderCooldowns();
+setInterval(updateStatRegressionTimes, 1000);
 
 function renderStatusMessage(status) {
     if (!status || status.sequence < latestStatusSequence) return;

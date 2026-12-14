@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>TheIsle Nerf Dashboard v2.2</title>
+    <title>TheIsle Nerf Dashboard v2.3</title>
     <link rel="stylesheet" href="./variables.css">
     <link rel="stylesheet" href="./styles.css">
 </head>
@@ -101,12 +101,32 @@
                         <span>Show heatmap overlay</span>
                     </label>
                     <label class="map-control-option map-overlay-toggle">
-                        <input id="show-points-of-interest" type="checkbox">
-                        <span>Show points of interest overlay</span>
-                        <button class="panel-refresh-button" id="reload-points-of-interest" type="button">
-                            Reload PoI
-                        </button>
+                        <input id="show-player-positions" type="checkbox" checked>
+                        <span>Show player positions</span>
                     </label>
+
+                    <fieldset class="poi-manager">
+                        <legend>Points of interest</legend>
+                        <label class="map-control-option">
+                            <input id="show-points-of-interest" type="checkbox">
+                            <span>Show points of interest overlay</span>
+                        </label>
+                        <form id="poi-form" class="poi-form">
+                            <label for="poi-name">Name</label>
+                            <input id="poi-name" name="name" type="text" maxlength="80" required>
+                            <label for="poi-location">Paste location (X, Y, Z)</label>
+                            <input
+                                id="poi-location"
+                                name="location"
+                                type="text"
+                                placeholder="123.456,789, 123.456,789, 12.345,678"
+                                required
+                            >
+                            <button class="panel-refresh-button" type="submit">Add point</button>
+                        </form>
+                        <p id="poi-status" class="poi-status" aria-live="polite"></p>
+                        <div id="poi-list" class="poi-list"></div>
+                    </fieldset>
 
                     <fieldset class="map-control-group">
                         <legend>Map layers</legend>
@@ -259,6 +279,8 @@
     <script src="../services/skin-presets.js"></script>
     <script src="./combat-event.js"></script>
     <script src="./map-samples.js"></script>
+    <script src="./stat-regression.js"></script>
+    <script src="./poi-location.js"></script>
     <script src="./renderer.js"></script>
 </body>
 

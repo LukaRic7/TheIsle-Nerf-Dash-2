@@ -46,7 +46,7 @@ const fs = require('fs/promises');
 const path = require('path');
 const { pathToFileURL } = require('url');
 
-const VERSION = '2.2';
+const VERSION = '2.3';
 const CONFIG_DIRECTORY = app.isPackaged
     ? path.join(path.dirname(process.execPath), 'config')
     : path.join(__dirname, '..', 'config');
@@ -299,8 +299,7 @@ async function loadPopulationLimits() {
     }));
 }
 
-async function loadPointsOfInterest() {
-    const pointsOfInterest = JSON.parse(await fs.readFile(POINTS_OF_INTEREST_FILE, 'utf8'));
+function normalizePointsOfInterest(pointsOfInterest) {
     if (!pointsOfInterest || typeof pointsOfInterest !== 'object'
         || Array.isArray(pointsOfInterest)) {
         throw new TypeError('Points of interest file must contain a name-to-coordinate object.');
@@ -314,6 +313,11 @@ async function loadPointsOfInterest() {
         }
         return [name.trim(), { x: coordinates.x, y: coordinates.y }];
     }));
+}
+
+async function loadPointsOfInterest() {
+    const pointsOfInterest = JSON.parse(await fs.readFile(POINTS_OF_INTEREST_FILE, 'utf8'));
+    return normalizePointsOfInterest(pointsOfInterest);
 }
 
 ipcMain.handle('settings:update-cookie', async (_event, cookie) => {
@@ -351,6 +355,17 @@ ipcMain.handle('map:get-points-of-interest', () => latestPointsOfInterest);
 
 ipcMain.handle('map:reload-points-of-interest', async () => {
     const pointsOfInterest = await loadPointsOfInterest();
+    latestPointsOfInterest = pointsOfInterest;
+    return pointsOfInterest;
+});
+
+ipcMain.handle('map:save-points-of-interest', async (_event, points) => {
+    const pointsOfInterest = normalizePointsOfInterest(points);
+    await fs.writeFile(
+        POINTS_OF_INTEREST_FILE,
+        `${JSON.stringify(pointsOfInterest, null, 4)}\n`,
+        'utf8'
+    );
     latestPointsOfInterest = pointsOfInterest;
     return pointsOfInterest;
 });

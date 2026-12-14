@@ -36,6 +36,7 @@ contextBridge.exposeInMainWorld('mapAPI', {
     getImageUrls: () => ipcRenderer.invoke('map:get-image-urls'),
     getPointsOfInterest: () => ipcRenderer.invoke('map:get-points-of-interest'),
     reloadPointsOfInterest: () => ipcRenderer.invoke('map:reload-points-of-interest'),
+    savePointsOfInterest: points => ipcRenderer.invoke('map:save-points-of-interest', points),
     onHeatmapPositions: callback => {
         const listener = (_event, positions) => callback(positions);
         ipcRenderer.on('map:heatmap-positions', listener);
