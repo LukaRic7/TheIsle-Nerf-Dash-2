@@ -345,6 +345,38 @@ body {
     accent-color: var(--accent);
 }
 
+.heatmap-history-control {
+    display: none;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+    color: var(--text-secondary);
+    font-size: 13px;
+}
+
+.heatmap-history-control.is-visible {
+    display: grid;
+}
+
+.heatmap-history-control output {
+    color: var(--text-primary);
+    font-variant-numeric: tabular-nums;
+}
+
+.heatmap-history-control input {
+    grid-column: 1 / -1;
+    width: 100%;
+    accent-color: var(--accent);
+}
+
+.heatmap-history-range {
+    grid-column: 1 / -1;
+    display: flex;
+    justify-content: space-between;
+    color: var(--text-secondary);
+    font-size: 11px;
+}
+
 .map-overlay-toggle {
     margin: 4px 0 12px;
 }
@@ -980,13 +1012,30 @@ body {
 }
 
 .friend-name {
+    display: flex;
+    align-items: center;
+    gap: 6px;
     margin: 0;
-    overflow: hidden;
     color: var(--text-primary);
     font-size: 13px;
     font-weight: 600;
+}
+
+.friend-name-label {
+    min-width: 0;
+    overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+.friend-level {
+    flex: 0 0 auto;
+    padding: 2px 5px;
+    border-radius: 3px;
+    background: rgb(112 198 138 / 18%);
+    color: #8be0a4;
+    font-size: 10px;
+    font-weight: 600;
 }
 
 .friend-status {
@@ -1042,11 +1091,8 @@ body {
 }
 
 .player-action-button {
-    position: absolute;
-    top: 15%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    z-index: 10;
+    position: static;
+    transform: none;
     min-width: 110px;
     padding: 6px 8px;
     border: 1px solid transparent;
@@ -1075,6 +1121,7 @@ body {
     max-width: 100%;
     font-size: 10px;
     text-align: center;
+    overflow-wrap: anywhere;
 }
 
 .player-action-status[data-state="error"] {
@@ -1309,6 +1356,29 @@ body {
     background: #14171c;
     color: var(--text-secondary);
     overflow-wrap: anywhere;
+}
+
+.status-messages {
+    max-height: 180px;
+    margin: 0;
+    padding: 11px 12px;
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    background: #14171c;
+    color: var(--text-secondary);
+    list-style: none;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.status-messages li {
+    overflow-wrap: anywhere;
+}
+
+.status-messages li + li {
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border-color);
 }
 
 .server-status[data-state="connected"] {

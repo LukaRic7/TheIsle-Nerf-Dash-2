@@ -82,6 +82,21 @@ function getPersistentPositions(
         }));
 }
 
+function getHeatmapSnapshotSelection(snapshots, historyOffset = 0) {
+    if (!Array.isArray(snapshots) || snapshots.length === 0) {
+        return { selectedSnapshot: null, previousSnapshot: [] };
+    }
+
+    const offset = Number.isFinite(historyOffset)
+        ? Math.max(0, Math.min(Math.floor(historyOffset), snapshots.length - 1))
+        : 0;
+    const selectedIndex = snapshots.length - 1 - offset;
+    return {
+        selectedSnapshot: snapshots[selectedIndex],
+        previousSnapshot: selectedIndex > 0 ? snapshots[selectedIndex - 1] : []
+    };
+}
+
 if (typeof module !== 'undefined') {
-    module.exports = { getPersistentPositions };
+    module.exports = { getHeatmapSnapshotSelection, getPersistentPositions };
 }

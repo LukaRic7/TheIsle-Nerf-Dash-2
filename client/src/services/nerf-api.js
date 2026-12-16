@@ -2,6 +2,7 @@ const fs = require('fs/promises');
 const path = require('path');
 
 const BASE_URL = 'https://api.nerfofficial.org';
+const MAX_HEATMAP_SNAPSHOTS = 31;
 
 class NerfApiStore {
     #api = null;
@@ -185,7 +186,7 @@ class NerfApiStore {
             const heatmapPositions = data.positions.map(({ z, ...rest }) => rest);
 
             this.#heatmapPositions.push(heatmapPositions);
-            if (this.#heatmapPositions.length > 2) {
+            if (this.#heatmapPositions.length > MAX_HEATMAP_SNAPSHOTS) {
                 this.#heatmapPositions.shift();
             }
 

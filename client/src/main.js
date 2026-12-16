@@ -1,5 +1,6 @@
 let mainWindow;
-let latestStdoutMessage = 'No status messages yet.';
+const MAX_STATUS_MESSAGES = 30;
+const latestStdoutMessages = [];
 let latestStdoutSequence = 0;
 let pendingStdout = '';
 
@@ -7,13 +8,18 @@ function publishStdoutMessage(message) {
     const trimmedMessage = message.trim();
     if (!trimmedMessage) return;
 
-    latestStdoutMessage = trimmedMessage;
     latestStdoutSequence++;
+    const status = {
+        sequence: latestStdoutSequence,
+        message: trimmedMessage
+    };
+    latestStdoutMessages.push(status);
+    if (latestStdoutMessages.length > MAX_STATUS_MESSAGES) {
+        latestStdoutMessages.shift();
+    }
+
     if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) {
-        mainWindow.webContents.send('settings:stdout-message', {
-            sequence: latestStdoutSequence,
-            message: latestStdoutMessage
-        });
+        mainWindow.webContents.send('settings:stdout-message', status);
     }
 }
 
@@ -336,10 +342,18 @@ ipcMain.handle('settings:get-api-request-count', () => {
     return nerfApiStore.getTotalRequestsMade();
 });
 
+ipcMain.handle('settings:publish-status-message', (_event, message) => {
+    if (typeof message !== 'string' || !message.trim()) {
+        throw new TypeError('Status message must not be empty.');
+    }
+
+    publishStdoutMessage(message);
+});
+
 ipcMain.handle('settings:get-latest-status', () => {
     return {
         sequence: latestStdoutSequence,
-        message: latestStdoutMessage
+        messages: latestStdoutMessages
     };
 });
 

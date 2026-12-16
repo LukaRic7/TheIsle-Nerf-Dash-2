@@ -79,7 +79,7 @@
                         </label>
                         <label class="map-control-option">
                             <input type="radio" name="map-mode" value="persistent">
-                            <span>Persistant Dots</span>
+                            <span>Persistent Dots</span>
                         </label>
                         <label class="persistent-dot-threshold-control" id="persistent-dot-threshold-control">
                             <span>Minimum occurrences</span>
@@ -94,6 +94,15 @@
                         <label class="map-control-option">
                             <input type="radio" name="map-mode" value="diffed" checked>
                             <span>Diffed Dots</span>
+                        </label>
+                        <label class="heatmap-history-control is-visible" id="heatmap-history-control">
+                            <span>Heatmap history</span>
+                            <output id="heatmap-history-value" for="heatmap-history">30 min ago</output>
+                            <input id="heatmap-history" type="range" min="0" max="30" step="1" value="0" aria-label="Heatmaps back from latest" disabled>
+                            <span class="heatmap-history-range" aria-hidden="true">
+                                <span>Latest</span>
+                                <span id="heatmap-history-end">30 older</span>
+                            </span>
                         </label>
                     </fieldset>
                     <label class="map-control-option map-overlay-toggle">
@@ -251,7 +260,9 @@
 
                     <section class="settings-section" aria-labelledby="status-heading">
                         <h3 id="status-heading">Latest Status</h3>
-                        <p class="status-message" id="status-message">No status messages yet.</p>
+                        <ul class="status-messages" id="status-messages" aria-label="Latest status messages">
+                            <li>No status messages yet.</li>
+                        </ul>
                     </section>
 
                     <section class="settings-section" aria-labelledby="session-heading">

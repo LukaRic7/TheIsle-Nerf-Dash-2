@@ -7,8 +7,10 @@ let requestCount = 0;
 const apiRequestCountElement = document.getElementById('api-request-count');
 const sessionDurationElement = document.getElementById('session-duration');
 const requestsPerMinuteElement = document.getElementById('requests-per-minute');
-const statusMessageElement = document.getElementById('status-message');
+const statusMessagesElement = document.getElementById('status-messages');
+const MAX_STATUS_MESSAGES = 30;
 let latestStatusSequence = -1;
+const statusMessages = [];
 const playerGrid = document.getElementById('player-grid');
 const playerServerStatusElement = document.getElementById('player-server-status');
 const mapContainer = document.querySelector('.map-container');
@@ -34,6 +36,10 @@ const persistentDotThresholdControl = document.getElementById(
 const persistentDotWiggleInput = document.getElementById('persistent-dot-wiggle');
 const persistentDotWiggleValue = document.getElementById('persistent-dot-wiggle-value');
 const persistentDotWiggleControl = document.getElementById('persistent-dot-wiggle-control');
+const heatmapHistoryInput = document.getElementById('heatmap-history');
+const heatmapHistoryValue = document.getElementById('heatmap-history-value');
+const heatmapHistoryControl = document.getElementById('heatmap-history-control');
+const heatmapHistoryEnd = document.getElementById('heatmap-history-end');
 const pointsOfInterestForm = document.getElementById('poi-form');
 const pointsOfInterestNameInput = document.getElementById('poi-name');
 const pointsOfInterestLocationInput = document.getElementById('poi-location');
@@ -81,6 +87,8 @@ const HEATMAP_GRADIENT = [
 ];
 const HEATMAP_RADIUS_FRACTION = 0.036;
 const HEATMAP_BLUR_FRACTION = 0.2;
+const MAX_HEATMAP_HISTORY_OFFSET = 30;
+const LATEST_HEATMAP_AGE_MINUTES = 30;
 
 const playerStats = [
     { key: 'health', label: 'Health', image: 'health.png', target: 100 },
@@ -149,6 +157,7 @@ let pointsOfInterest = {};
 let showPointsOfInterest = false;
 let showPlayerPositions = true;
 let heatmapSnapshots = [];
+let selectedHeatmapOffset = 0;
 let selectedMapMode = 'diffed';
 let showMapOverlay = true;
 let persistentDotThreshold = Number(persistentDotThresholdInput.value);
@@ -383,20 +392,33 @@ function renderPlayer(color, data) {
 
 async function storeOwnDinosaur(button, status) {
     button.disabled = true;
-    status.textContent = 'Saving dinosaur...';
+    button.textContent = 'Parking...';
+    status.textContent = '';
     status.dataset.state = '';
     try {
         const response = await window.playerServerAPI.storeDino();
         if (response?.error || response?.success === false) {
             throw new Error(response.error || response.message || 'Could not park dinosaur.');
         }
-        status.textContent = response?.message || 'Dinosaur parked.';
+        status.textContent = response?.message || 'Dinosaur queued for parking.';
         status.dataset.state = 'success';
     } catch (error) {
         console.error('Failed to park dinosaur:', error);
-        status.textContent = error.message;
+        const message = error instanceof Error ? error.message : String(error);
+        button.textContent = 'Failed...';
+        status.textContent = `Failed: ${message}`;
         status.dataset.state = 'error';
-    } finally {
+
+        await new Promise(resolve => setTimeout(resolve, 5000));
+        try {
+            await window.settingsAPI.publishStatusMessage(message);
+        } catch (statusError) {
+            console.error('Failed to publish dinosaur parking status:', statusError);
+        }
+
+        status.textContent = '';
+        status.dataset.state = '';
+        button.textContent = 'Park Dinosaur';
         button.disabled = false;
     }
 }
@@ -604,19 +626,21 @@ function renderMapSamples() {
         return;
     }
 
-    const latest = heatmapSnapshots[heatmapSnapshots.length - 1];
-    const previous = heatmapSnapshots.length > 1 ? heatmapSnapshots[0] : [];
+    const { selectedSnapshot, previousSnapshot } = getHeatmapSnapshotSelection(
+        heatmapSnapshots,
+        selectedMapMode === 'persistent' ? 0 : selectedHeatmapOffset
+    );
     const positions = selectedMapMode === 'diffed'
-        ? getDiffedPositions(previous, latest)
+        ? getDiffedPositions(previousSnapshot, selectedSnapshot)
         : selectedMapMode === 'persistent'
             ? getPersistentPositions(
-                latest.filter(isValidHeatmapPosition),
+                selectedSnapshot.filter(isValidHeatmapPosition),
                 persistentDotThreshold,
                 persistentDotWiggle
             )
-            : latest.filter(isValidHeatmapPosition);
+            : selectedSnapshot.filter(isValidHeatmapPosition);
     const displayedDotsCount = selectedMapMode === 'heatmap'
-        ? latest.length
+        ? selectedSnapshot.length
         : positions.length;
     displayedDotsCountElement.textContent = `Displayed dots: ${displayedDotsCount}`;
 
@@ -785,7 +809,18 @@ function setHeatmapSnapshots(snapshots) {
         console.error('Received invalid heatmap position snapshots.');
         return;
     }
-    heatmapSnapshots = snapshots.slice(-2);
+    heatmapSnapshots = snapshots.slice(-(MAX_HEATMAP_HISTORY_OFFSET + 1));
+    const maximumOffset = Math.min(
+        MAX_HEATMAP_HISTORY_OFFSET,
+        Math.max(0, heatmapSnapshots.length - 1)
+    );
+    heatmapHistoryInput.max = `${maximumOffset}`;
+    heatmapHistoryEnd.textContent = `${maximumOffset} older`;
+    selectedHeatmapOffset = Math.min(selectedHeatmapOffset, maximumOffset);
+    heatmapHistoryInput.value = `${selectedHeatmapOffset}`;
+    heatmapHistoryInput.disabled = maximumOffset === 0;
+    heatmapHistoryValue.textContent =
+        `${LATEST_HEATMAP_AGE_MINUTES + selectedHeatmapOffset} min ago`;
     renderMapSamples();
 }
 
@@ -925,6 +960,10 @@ mapModeRadios.forEach(radio => {
             'is-visible',
             selectedMapMode === 'persistent'
         );
+        heatmapHistoryControl.classList.toggle(
+            'is-visible',
+            selectedMapMode !== 'persistent'
+        );
         renderMapSamples();
     });
 });
@@ -946,6 +985,12 @@ persistentDotThresholdInput.addEventListener('input', () => {
 persistentDotWiggleInput.addEventListener('input', () => {
     persistentDotWiggle = Number(persistentDotWiggleInput.value);
     persistentDotWiggleValue.value = `${persistentDotWiggle}`;
+    renderMapSamples();
+});
+heatmapHistoryInput.addEventListener('input', () => {
+    selectedHeatmapOffset = Number(heatmapHistoryInput.value);
+    heatmapHistoryValue.textContent =
+        `${LATEST_HEATMAP_AGE_MINUTES + selectedHeatmapOffset} min ago`;
     renderMapSamples();
 });
 refreshTeleportRequestsButton.addEventListener('click', refreshTeleportRequests);
@@ -1071,7 +1116,14 @@ function createFriendCard(discordId, friend, online) {
     const card = createElement('article', 'friend-card');
     const details = createElement('div', 'friend-details');
     const name = getFriendName(friend, discordId);
-    details.append(createElement('h4', 'friend-name', name));
+    const heading = createElement('h4', 'friend-name');
+    heading.append(createElement('span', 'friend-name-label', name));
+    if (Number.isFinite(friend.level)) {
+        const level = createElement('span', 'friend-level', `Lv. ${friend.level}`);
+        level.title = `Level ${friend.level}`;
+        heading.append(level);
+    }
+    details.append(heading);
 
     if (online) {
         details.append(createElement(
@@ -1599,17 +1651,46 @@ renderDatapool();
 renderCooldowns();
 setInterval(updateStatRegressionTimes, 1000);
 
+function renderStatusMessages() {
+    const items = statusMessages.length
+        ? statusMessages.map(status => createElement('li', '', status.message))
+        : [createElement('li', '', 'No status messages yet.')];
+    statusMessagesElement.replaceChildren(...items);
+    statusMessagesElement.scrollTop = statusMessagesElement.scrollHeight;
+}
+
 function renderStatusMessage(status) {
-    if (!status || status.sequence < latestStatusSequence) return;
+    if (!status || !Number.isInteger(status.sequence) || typeof status.message !== 'string'
+        || status.sequence <= latestStatusSequence) return;
 
     latestStatusSequence = status.sequence;
-    statusMessageElement.textContent = status.message;
+    statusMessages.push(status);
+    if (statusMessages.length > MAX_STATUS_MESSAGES) {
+        statusMessages.shift();
+    }
+    renderStatusMessages();
+}
+
+function renderLatestStatuses(status) {
+    if (!status || !Number.isInteger(status.sequence) || !Array.isArray(status.messages)) return;
+
+    const messagesBySequence = new Map(
+        [...statusMessages, ...status.messages]
+            .filter(message => Number.isInteger(message.sequence) && typeof message.message === 'string')
+            .map(message => [message.sequence, message])
+    );
+    const latestMessages = [...messagesBySequence.values()]
+        .sort((first, second) => first.sequence - second.sequence)
+        .slice(-MAX_STATUS_MESSAGES);
+    statusMessages.splice(0, statusMessages.length, ...latestMessages);
+    latestStatusSequence = Math.max(latestStatusSequence, status.sequence);
+    renderStatusMessages();
 }
 
 window.settingsAPI.onStatusMessage(renderStatusMessage);
 
 window.settingsAPI.getLatestStatus()
-    .then(renderStatusMessage)
+    .then(renderLatestStatuses)
     .catch(error => {
         console.error('Failed to retrieve latest status:', error);
     });
