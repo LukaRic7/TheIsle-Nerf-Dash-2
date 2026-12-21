@@ -32,15 +32,72 @@ $stagingRoot = Join-Path $env:TEMP (
     'TheIsle-Nerf-Dash-release-{0}' -f [Guid]::NewGuid().ToString('N')
 )
 
+function Stop-WorkspaceElectronProcesses {
+    $electronRoot = Join-Path $clientRoot 'node_modules\electron\dist'
+    Get-Process -Name electron -ErrorAction SilentlyContinue | ForEach-Object {
+        try {
+            $processPath = $_.MainModule.FileName
+            if ($processPath -and $processPath.StartsWith($electronRoot, [System.StringComparison]::OrdinalIgnoreCase)) {
+                Write-Warning "Stopping workspace Electron process (PID $($_.Id))."
+                Stop-Process -Id $_.Id -Force
+            }
+        }
+        catch {
+            # Process details or process lifetime can change while enumerating.
+        }
+    }
+}
+
+function Remove-TreeWithRetry {
+    param(
+        [Parameter(Mandatory)]
+        [string]$Path,
+        [Parameter(Mandatory)]
+        [string]$Description
+    )
+
+    for ($attempt = 1; $attempt -le 5; $attempt++) {
+        if (-not (Test-Path -LiteralPath $Path)) {
+            return
+        }
+
+        try {
+            Remove-Item -LiteralPath $Path -Recurse -Force -ErrorAction Stop
+            return
+        }
+        catch {
+            if ($attempt -eq 5) {
+                throw "Unable to remove $Description at '$Path': $($_.Exception.Message)"
+            }
+
+            Write-Warning "Removing $Description failed (attempt $attempt/5); retrying in $attempt seconds."
+            Start-Sleep -Seconds $attempt
+        }
+    }
+}
+
 Push-Location $clientRoot
 try {
-    if (Test-Path $unpackedApp) {
-        Remove-Item -LiteralPath $unpackedApp -Recurse -Force
-    }
+    Stop-WorkspaceElectronProcesses
+    Remove-TreeWithRetry -Path $unpackedApp -Description 'Electron Builder output'
+    Remove-TreeWithRetry -Path (Join-Path $clientRoot 'node_modules') -Description 'npm dependency directory'
 
-    & npm ci
-    if ($LASTEXITCODE -ne 0) {
-        throw "npm ci failed with exit code $LASTEXITCODE."
+    $npmCiSucceeded = $false
+    for ($attempt = 1; $attempt -le 3; $attempt++) {
+        & npm ci
+        $npmExitCode = $LASTEXITCODE
+        if ($npmExitCode -eq 0) {
+            $npmCiSucceeded = $true
+            break
+        }
+
+        if ($attempt -lt 3) {
+            Write-Warning "npm ci failed with exit code $npmExitCode (attempt $attempt/3); retrying."
+            Start-Sleep -Seconds $attempt
+        }
+    }
+    if (-not $npmCiSucceeded) {
+        throw "npm ci failed after 3 attempts. Last exit code: $npmExitCode."
     }
 
     & npm run build:win
