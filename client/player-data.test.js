@@ -19,6 +19,7 @@ function createMiscInformation() {
         },
         mutationCount: 2,
         elderStacks: 3,
+        mutationsList: ['Hypermetabolic Inanition', 'Epidermal Fibrosis'],
         nutrients: {
             alpha: 1,
             beta: 2,
@@ -43,6 +44,7 @@ test('normalizes shared metrics, nutrients, and combat event', () => {
     assert.deepEqual(invalidFields, []);
     assert.equal(data.mutation_count, 2);
     assert.equal(data.elder_stacks, 3);
+    assert.deepEqual(data.mutations_list, ['Hypermetabolic Inanition', 'Epidermal Fibrosis']);
     assert.deepEqual(data.nutrients, createMiscInformation().nutrients);
     assert.deepEqual(data.latest_combat_event, combatEvent);
 });
@@ -51,6 +53,7 @@ test('keeps new fields optional when the API has no values yet', () => {
     const misc = createMiscInformation();
     delete misc.mutationCount;
     delete misc.elderStacks;
+    delete misc.mutationsList;
     delete misc.nutrients;
 
     const { data, invalidFields } = normalizePlayerData(
@@ -61,6 +64,7 @@ test('keeps new fields optional when the API has no values yet', () => {
     assert.deepEqual(invalidFields, []);
     assert.equal(data.mutation_count, null);
     assert.equal(data.elder_stacks, null);
+    assert.deepEqual(data.mutations_list, []);
     assert.ok(Object.values(data.nutrients).every(value => value === null));
     assert.equal(data.latest_combat_event, null);
 });

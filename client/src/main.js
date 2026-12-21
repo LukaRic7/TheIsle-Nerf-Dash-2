@@ -68,6 +68,7 @@ const POINTS_OF_INTEREST_FILE = path.join(
 );
 const POPULATION_LIMITS_FILE = path.join(CONFIG_DIRECTORY, 'population-limits.json');
 const PLAYER_SERVER_CONFIG_FILE = path.join(CONFIG_DIRECTORY, 'environment', 'player-server.json');
+const SKIN_PREVIEW_DIRECTORY = path.join(CONFIG_DIRECTORY, 'environment', 'skin_previews');
 const DINOSAUR_ASSET_DIRECTORY = path.join(ASSET_DIRECTORY, 'dinosaurs');
 const MAP_IMAGE_FILES = [
     'world-map.png',
@@ -422,6 +423,21 @@ ipcMain.handle('cooldowns:get-state', () => latestCooldownState);
 ipcMain.handle('player-server:store-dino', () => nerfApiStore.storeDino());
 
 ipcMain.handle('skins:get-presets', () => latestSkinPresets);
+
+ipcMain.handle('skins:get-preview-url', async (_event, skinName) => {
+    if (typeof skinName !== 'string' || !skinName.trim()) return null;
+
+    const fileName = `${path.basename(skinName.trim())}.png`;
+    const previewPath = path.join(SKIN_PREVIEW_DIRECTORY, fileName);
+    if (path.dirname(previewPath) !== SKIN_PREVIEW_DIRECTORY) return null;
+
+    try {
+        await fs.access(previewPath);
+        return pathToFileURL(previewPath).href;
+    } catch {
+        return null;
+    }
+});
 
 ipcMain.handle('skins:refresh-presets', async () => {
     const refreshed = await nerfApiStore.refreshMiscInformation();

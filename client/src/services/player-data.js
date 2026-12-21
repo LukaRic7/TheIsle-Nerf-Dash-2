@@ -66,7 +66,8 @@ function normalizePlayerData(playtime, misc, combatEvent = null) {
         growth: dino?.growth,
         mutation_count: misc?.mutationCount,
         elder_stacks: misc?.elderStacks,
-        nutrients: misc?.nutrients
+        nutrients: misc?.nutrients,
+        mutations_list: misc?.mutationsList
     };
 
     const data = {
@@ -96,6 +97,12 @@ function normalizePlayerData(playtime, misc, combatEvent = null) {
             key,
             parseNumber(rawData.nutrients?.[key]) ?? null
         ])),
+        mutations_list: Array.isArray(rawData.mutations_list)
+            ? [...new Set(rawData.mutations_list
+                .filter(name => typeof name === 'string')
+                .map(name => name.trim())
+                .filter(Boolean))]
+            : [],
         latest_combat_event: combatEvent
     };
 

@@ -64,6 +64,7 @@ contextBridge.exposeInMainWorld('friendsAPI', {
 contextBridge.exposeInMainWorld('skinsAPI', {
     getPresets: () => ipcRenderer.invoke('skins:get-presets'),
     refreshPresets: () => ipcRenderer.invoke('skins:refresh-presets'),
+    getPreviewUrl: skinName => ipcRenderer.invoke('skins:get-preview-url', skinName),
     applySkin: skin => ipcRenderer.invoke('skins:apply', skin),
     onPresets: callback => {
         const listener = (_event, presets) => callback(presets);

@@ -18,8 +18,8 @@
                     <span>Metrics</span>
                 </label>
                 <label>
-                    <input type="radio" name="panel" value="nutrients">
-                    <span>Nutrients</span>
+                    <input type="radio" name="panel" value="biology">
+                    <span>Biology</span>
                 </label>
                 <label>
                     <input type="radio" name="panel" value="map">
@@ -209,32 +209,43 @@
                     <div class="player-grid" id="player-grid"></div>
                 </section>
 
-                <section class="panel-content nutrients-panel" id="nutrients-panel">
-                    <div class="nutrient-player-list" id="nutrient-player-list"></div>
+                <section class="panel-content biology-panel" id="biology-panel">
+                    <div class="biology-player-list" id="biology-player-list"></div>
                 </section>
 
                 <section class="panel-content skins-panel" id="skins-panel">
-                    <label class="skin-preset-label" for="skin-preset-select">Saved skin</label>
-                    <div class="skin-preset-controls">
-                        <select id="skin-preset-select" disabled>
-                            <option value="">Loading skin presets...</option>
-                        </select>
-                        <button class="skin-secondary-button" id="refresh-skin-presets" type="button">Refresh</button>
+                    <div class="skin-selector-row">
+                        <fieldset class="skin-preset-group">
+                            <legend>Saved skin</legend>
+                            <input id="skin-preset-select" type="hidden" value="">
+                            <div class="skin-preset-list" id="skin-preset-list" role="radiogroup" aria-label="Saved skins">
+                                <span class="skin-preset-loading">Loading skin presets...</span>
+                            </div>
+                        </fieldset>
+
+                        <div class="skin-gender-control">
+                            <fieldset class="skin-gender-group">
+                                <legend>Gender</legend>
+                                <div class="skin-gender-options">
+                                    <label class="skin-gender-option">
+                                        <input type="radio" name="skin-gender" value="female" checked>
+                                        <span>Female</span>
+                                    </label>
+                                    <label class="skin-gender-option">
+                                        <input type="radio" name="skin-gender" value="male">
+                                        <span>Male</span>
+                                    </label>
+                                </div>
+                            </fieldset>
+                            <button class="skin-apply-button" id="apply-skin" type="button" disabled>Apply</button>
+                        </div>
                     </div>
 
-                    <fieldset class="skin-gender-group">
-                        <legend>Gender</legend>
-                        <label class="skin-gender-option">
-                            <input type="radio" name="skin-gender" value="female" checked>
-                            <span>Female</span>
-                        </label>
-                        <label class="skin-gender-option">
-                            <input type="radio" name="skin-gender" value="male">
-                            <span>Male</span>
-                        </label>
-                    </fieldset>
+                    <div class="skin-preview" id="skin-preview" aria-live="polite">
+                        <img id="skin-preview-image" alt="" hidden>
+                        <span class="skin-preview-placeholder" id="skin-preview-placeholder">No preview found</span>
+                    </div>
 
-                    <button class="skin-apply-button" id="apply-skin" type="button" disabled>Apply</button>
                     <p class="skin-status" id="skin-status" aria-live="polite"></p>
                 </section>
 

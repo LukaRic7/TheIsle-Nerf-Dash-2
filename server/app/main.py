@@ -13,12 +13,14 @@ BOOLEAN_FIELDS = ("is_prime",)
 STRING_FIELDS = ("current_dino", "username")
 FLOAT_FIELDS = ("health", "stamina", "hunger", "thirst", "growth")
 LOCATION_FIELDS = frozenset(("x", "y"))
+MUTATIONS_FIELD = ("mutations_list",)
 NUTRIENT_FIELDS = frozenset(
     ("alpha", "beta", "gamma", "bones", "cannibal", "magy", "rotten", "mushrooms")
 )
 DATA_FIELDS = frozenset(
     INTEGER_FIELDS + OPTIONAL_INTEGER_FIELDS + BOOLEAN_FIELDS + STRING_FIELDS
-    + FLOAT_FIELDS + ("location", "nutrients", "latest_combat_event")
+    + FLOAT_FIELDS + MUTATIONS_FIELD
+    + ("location", "nutrients", "latest_combat_event")
 )
 
 @dataclass
@@ -253,6 +255,13 @@ class PlayerServer:
                 or (isinstance(value, float) and not math.isfinite(value))
             ):
                 raise ValueError(f"invalid_nutrient_{nutrient}")
+
+        mutations = data["mutations_list"]
+        if not isinstance(mutations, list):
+            raise ValueError("invalid_mutations_list")
+        for mutation in mutations:
+            if not isinstance(mutation, str):
+                raise ValueError("invalid_mutation")
 
         combat_event = data["latest_combat_event"]
         if combat_event is not None and not isinstance(combat_event, dict):

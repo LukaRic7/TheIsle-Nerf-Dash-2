@@ -11,3 +11,4 @@ test_player_data_validation.py
 *.test.js
 notes.md
 *.test.cjs
+*.test.js

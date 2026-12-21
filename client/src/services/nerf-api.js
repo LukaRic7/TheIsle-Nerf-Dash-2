@@ -165,7 +165,14 @@ class NerfApiStore {
                     magy: data.userData.inUsers.lastKnownNutrients.magyValue,
                     rotten: data.userData.inUsers.lastKnownNutrients.rottenFleshValue,
                     mushrooms: data.userData.inUsers.lastKnownNutrients.mushroomsValue
-                }
+                },
+                mutationsList: [
+                    ...data.userData.inUsers.lastKnownElderMutations,
+                    ...data.userData.inUsers.lastKnownNormalMutations,
+                    ...data.userData.inUsers.lastKnownPassiveMutations
+                ]
+                    .map(mutation => mutation?.name)
+                    .filter(name => typeof name === 'string')
             }
             this.#refreshTimestamps.miscInformation = new Date().toISOString();
             return true;

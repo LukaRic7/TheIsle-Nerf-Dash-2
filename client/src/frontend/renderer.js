@@ -46,7 +46,7 @@ const pointsOfInterestLocationInput = document.getElementById('poi-location');
 const pointsOfInterestStatusElement = document.getElementById('poi-status');
 const pointsOfInterestListElement = document.getElementById('poi-list');
 const mapLayerInputs = document.querySelectorAll('[data-map-layer]');
-const nutrientPlayerListElement = document.getElementById('nutrient-player-list');
+const biologyPlayerListElement = document.getElementById('biology-player-list');
 const onlineFriendsListElement = document.getElementById('online-friends-list');
 const offlineFriendsListElement = document.getElementById('offline-friends-list');
 const friendsActionStatusElement = document.getElementById('friends-action-status');
@@ -67,7 +67,9 @@ const totalPopulationElement = document.getElementById('population-total');
 const cooldownListElement = document.getElementById('cooldown-list');
 const cooldownsUpdatedElement = document.getElementById('cooldowns-updated');
 const skinPresetSelect = document.getElementById('skin-preset-select');
-const refreshSkinPresetsButton = document.getElementById('refresh-skin-presets');
+const skinPresetList = document.getElementById('skin-preset-list');
+const skinPreviewImage = document.getElementById('skin-preview-image');
+const skinPreviewPlaceholder = document.getElementById('skin-preview-placeholder');
 const applySkinButton = document.getElementById('apply-skin');
 const skinGenderRadios = document.querySelectorAll('input[name="skin-gender"]');
 const skinStatusElement = document.getElementById('skin-status');
@@ -95,13 +97,14 @@ const playerStats = [
     { key: 'stamina', label: 'Stamina', image: 'stamina.png', target: 100 },
     { key: 'hunger', label: 'Hunger', image: 'food.png', target: 0 },
     { key: 'thirst', label: 'Thirst', image: 'water.png', target: 0 },
-    { key: 'growth', label: 'Growth', image: 'growth.png', targets: [75, 87.5, 100] }
+    { key: 'growth', label: 'Growth', image: 'growth.png', target: 100 }
 ];
 
 const populationSpecies = {
     carnivore: [
         'Tyrannosaurus',
         'Allosaurus',
+        'Baryonyx',
         'Deinosuchus',
         'Ceratosaurus',
         'Carnotaurus',
@@ -250,9 +253,7 @@ function renderStat(data, definition, color) {
     const regression = createElement('span', 'stat-regression');
     regression.dataset.color = color;
     regression.dataset.stat = definition.key;
-    const target = definition.targets
-        ? getNextGrowthTarget(data[definition.key])
-        : definition.target;
+    const target = definition.target;
     regression.dataset.regressionTarget = String(target ?? 100);
 
     stat.append(icon, label, track, valueLabel, regression);
@@ -427,7 +428,7 @@ function renderDatapool() {
     playerGrid.replaceChildren();
     renderMapPlayerLocations();
     const players = getDatapoolPlayers();
-    renderNutrients(players);
+    renderBiology(players);
 
     if (players.length === 0) {
         playerGrid.append(createElement(
@@ -458,10 +459,10 @@ function getDatapoolPlayers() {
             Number(secondColor === ownColor) - Number(firstColor === ownColor));
 }
 
-function renderNutrients(players = getDatapoolPlayers()) {
-    nutrientPlayerListElement.replaceChildren();
+function renderBiology(players = getDatapoolPlayers()) {
+    biologyPlayerListElement.replaceChildren();
     if (players.length === 0) {
-        nutrientPlayerListElement.append(createElement(
+        biologyPlayerListElement.append(createElement(
             'p',
             'status-message',
             'Waiting for player data...'
@@ -470,9 +471,9 @@ function renderNutrients(players = getDatapoolPlayers()) {
     }
 
     for (const [color, data] of players) {
-        const card = createElement('section', 'nutrient-player-card');
+        const card = createElement('section', 'biology-player-card');
         card.style.setProperty('--player-color', color);
-        const heading = createElement('h3', 'nutrient-player-name');
+        const heading = createElement('h3', 'biology-player-name');
         heading.append(createElement('span', '', getDisplayName(data.username)));
         if (color === ownColor) {
             heading.append(createElement('span', 'you-badge', 'YOU'));
@@ -492,7 +493,23 @@ function renderNutrients(players = getDatapoolPlayers()) {
             values.append(row);
         }
         card.append(heading, values);
-        nutrientPlayerListElement.append(card);
+
+        card.append(createElement('hr', 'biology-divider'));
+        const mutationsHeading = createElement('h4', 'biology-mutations-heading', 'Mutations');
+        const mutations = createElement('div', 'biology-mutations');
+        const mutationNames = Array.isArray(data.mutations_list)
+            ? [...new Set(data.mutations_list)]
+                .sort((first, second) => first.localeCompare(second, undefined, { sensitivity: 'base' }))
+            : [];
+        if (mutationNames.length === 0) {
+            mutations.append(createElement('span', 'biology-mutation-empty', 'None'));
+        } else {
+            for (const mutation of mutationNames) {
+                mutations.append(createElement('span', 'biology-mutation', mutation));
+            }
+        }
+        card.append(mutationsHeading, mutations);
+        biologyPlayerListElement.append(card);
     }
 }
 
@@ -1382,6 +1399,39 @@ function setSkinStatus(message, state) {
     skinStatusElement.dataset.state = state || '';
 }
 
+async function updateSkinPreview() {
+    const index = Number(skinPresetSelect.value);
+    const preset = skinPresets[index];
+    const skinName = preset ? skinPresetUtils.getSkinPresetName(preset, index) : '';
+
+    skinPreviewImage.hidden = true;
+    skinPreviewImage.removeAttribute('src');
+    skinPreviewPlaceholder.hidden = false;
+    skinPreviewPlaceholder.textContent = 'No preview found';
+
+    if (!skinName) return;
+
+    try {
+        const previewUrl = await window.skinsAPI.getPreviewUrl(skinName);
+        if (Number(skinPresetSelect.value) !== index) return;
+
+        if (previewUrl) {
+            skinPreviewPlaceholder.hidden = true;
+            skinPreviewImage.onload = () => {
+                skinPreviewPlaceholder.hidden = true;
+                skinPreviewImage.hidden = false;
+            };
+            skinPreviewImage.onerror = () => {
+                skinPreviewImage.hidden = true;
+                skinPreviewPlaceholder.hidden = false;
+            };
+            skinPreviewImage.src = previewUrl;
+        }
+    } catch (error) {
+        console.error('Failed to load skin preview:', error);
+    }
+}
+
 function updateSkinApplyAvailability() {
     const index = Number(skinPresetSelect.value);
     const preset = skinPresets[index];
@@ -1407,61 +1457,77 @@ function updateSkinApplyAvailability() {
 }
 
 function setSkinPresets(value) {
+    const previousIndex = Number(skinPresetSelect.value);
+    const previousPreset = Number.isInteger(previousIndex) ? skinPresets[previousIndex] : null;
+    const previousName = previousPreset
+        ? skinPresetUtils.getSkinPresetName(previousPreset, previousIndex)
+        : '';
+    const previousScrollTop = skinPresetList.scrollTop;
+
     try {
         skinPresets = skinPresetUtils.normalizeSkinPresets(value);
     } catch (error) {
         console.error('Received invalid skin presets:', error);
         skinPresets = [];
-        skinPresetSelect.replaceChildren(createElement(
-            'option',
-            '',
+        skinPresetList.replaceChildren(createElement(
+            'span',
+            'skin-preset-loading',
             'Could not read skin presets'
         ));
-        skinPresetSelect.disabled = true;
+        skinPresetSelect.value = '';
         applySkinButton.disabled = true;
         setSkinStatus(error.message, 'error');
         return false;
     }
 
-    skinPresetSelect.replaceChildren();
+    skinPresetList.replaceChildren();
     if (skinPresets.length === 0) {
-        skinPresetSelect.append(createElement('option', '', 'No saved skin presets'));
-        skinPresetSelect.disabled = true;
+        skinPresetList.append(createElement(
+            'span',
+            'skin-preset-loading',
+            'No saved skin presets'
+        ));
+        skinPresetSelect.value = '';
         applySkinButton.disabled = true;
         setSkinStatus('No saved skin presets were found.', '');
+        updateSkinPreview();
         return true;
     }
 
+    let selectedIndex = 0;
+    if (previousName) {
+        const preservedIndex = skinPresets.findIndex((preset, index) =>
+            skinPresetUtils.getSkinPresetName(preset, index) === previousName
+        );
+        if (preservedIndex >= 0) selectedIndex = preservedIndex;
+    }
+
     skinPresets.forEach((preset, index) => {
-        const option = createElement(
-            'option',
+        const option = createElement('label', 'skin-preset-option');
+        const radio = createElement('input');
+        radio.type = 'radio';
+        radio.name = 'skin-preset';
+        radio.value = String(index);
+        radio.checked = index === selectedIndex;
+        const name = createElement(
+            'span',
             '',
             skinPresetUtils.getSkinPresetName(preset, index)
         );
-        option.value = String(index);
-        skinPresetSelect.append(option);
+        option.append(radio, name);
+        skinPresetList.append(option);
     });
-    skinPresetSelect.disabled = false;
-    skinPresetSelect.value = '0';
+
+    skinPresetSelect.value = String(selectedIndex);
+    const selectedRadio = skinPresetList.querySelector(
+        `input[name="skin-preset"][value="${selectedIndex}"]`
+    );
+    if (selectedRadio) selectedRadio.checked = true;
+    skinPresetList.scrollTop = previousScrollTop;
     setSkinStatus('', '');
     updateSkinApplyAvailability();
+    updateSkinPreview();
     return true;
-}
-
-async function refreshSkinPresets() {
-    refreshSkinPresetsButton.disabled = true;
-    setSkinStatus('Refreshing skin presets...', '');
-    try {
-        const presets = await window.skinsAPI.refreshPresets();
-        if (setSkinPresets(presets) && skinPresets.length > 0) {
-            setSkinStatus('Skin presets refreshed.', 'success');
-        }
-    } catch (error) {
-        console.error('Failed to refresh skin presets:', error);
-        setSkinStatus(error.message, 'error');
-    } finally {
-        refreshSkinPresetsButton.disabled = false;
-    }
 }
 
 async function applySelectedSkin() {
@@ -1492,14 +1558,35 @@ async function applySelectedSkin() {
     }
 }
 
-skinPresetSelect.addEventListener('change', () => {
+skinPresetList.addEventListener('change', event => {
+    if (!event.target.matches('input[name="skin-preset"]')) return;
+    skinPresetSelect.value = event.target.value;
     setSkinStatus('', '');
     updateSkinApplyAvailability();
+    updateSkinPreview();
 });
+let lastSkinPresetWheelAt = 0;
+skinPresetList.addEventListener('wheel', event => {
+    if (!event.deltaY) return;
+
+    event.preventDefault();
+    const now = performance.now();
+    if (now - lastSkinPresetWheelAt < 80) return;
+    lastSkinPresetWheelAt = now;
+
+    const firstOption = skinPresetList.querySelector('.skin-preset-option');
+    const rowStep = firstOption
+        ? firstOption.offsetHeight + 6
+        : 44;
+
+    skinPresetList.scrollBy({
+        top: Math.sign(event.deltaY) * rowStep,
+        behavior: 'smooth'
+    });
+}, { passive: false });
 skinGenderRadios.forEach(radio => {
     radio.addEventListener('change', () => setSkinStatus('', ''));
 });
-refreshSkinPresetsButton.addEventListener('click', refreshSkinPresets);
 applySkinButton.addEventListener('click', applySelectedSkin);
 
 function renderPlayerServerStatus(status) {

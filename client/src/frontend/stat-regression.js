@@ -8,12 +8,6 @@ function toPercent(value) {
     return Math.max(0, Math.min(100, value <= 1 ? value * 100 : value));
 }
 
-function getNextGrowthTarget(value) {
-    const growth = toPercent(value);
-    if (growth === null) return null;
-    return [75, 87.5, 100].find(target => growth < target) ?? 100;
-}
-
 function getSlope(first, second) {
     return (second.value - first.value) / (second.timestamp - first.timestamp);
 }
@@ -93,5 +87,5 @@ function createStatRegressionTracker() {
 }
 
 if (typeof module !== 'undefined') {
-    module.exports = { createStatRegressionTracker, getNextGrowthTarget };
+    module.exports = { createStatRegressionTracker };
 }
