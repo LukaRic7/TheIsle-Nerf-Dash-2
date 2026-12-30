@@ -307,6 +307,16 @@ body {
     font-variant-numeric: tabular-nums;
 }
 
+.map-auto-center-button {
+    width: 100%;
+    margin-bottom: 8px;
+}
+
+.map-auto-center-button[aria-pressed="true"] {
+    border-color: var(--accent);
+    background: #3a526d;
+}
+
 .map-control-option {
     display: flex;
     align-items: center;
@@ -987,10 +997,10 @@ body {
 }
 
 .population-row {
-    display: flex;
+    display: grid;
     min-width: 0;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
-    justify-content: space-between;
     gap: 10px;
     padding: 7px 9px;
     border: 1px solid var(--border-color);
@@ -998,6 +1008,10 @@ body {
     background: #14171c;
     color: var(--text-secondary);
     font-size: 12px;
+}
+
+.population-row.has-progress {
+    grid-template-columns: minmax(0, 1fr) minmax(30px, 1fr) 140px;
 }
 
 .population-row.is-over-limit {
@@ -1012,10 +1026,43 @@ body {
     white-space: nowrap;
 }
 
+.population-progress {
+    box-sizing: border-box;
+    height: 40%;
+    align-self: center;
+    overflow: hidden;
+    border-radius: 3px;
+    background: #343a44;
+}
+
+.population-progress span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+}
+
+.population-progress.is-green span {
+    background: #62c98a;
+}
+
+.population-progress.is-yellow span {
+    background: #e8d458;
+}
+
+.population-progress.is-orange span {
+    background: #e8ad58;
+}
+
+.population-progress.is-red span {
+    background: #e56d72;
+}
+
 .population-count {
     flex: 0 0 auto;
     color: var(--text-primary);
     font-variant-numeric: tabular-nums;
+    text-align: right;
+    white-space: nowrap;
 }
 
 .population-row.is-over-limit .population-count {

@@ -23,6 +23,7 @@ const heatmapDensityCanvas = document.createElement('canvas');
 const heatmapDensityContext = heatmapDensityCanvas.getContext('2d');
 const mapDotCanvas = document.getElementById('map-dot-overlay');
 const mapDotCanvasContext = mapDotCanvas.getContext('2d');
+const mapAutoCenterButton = document.getElementById('map-auto-center');
 const mapModeRadios = document.querySelectorAll('input[name="map-mode"]');
 const showMapOverlayInput = document.getElementById('show-map-overlay');
 const showPointsOfInterestInput = document.getElementById('show-points-of-interest');
@@ -169,6 +170,7 @@ let receivedHeatmapUpdate = false;
 let mapZoom = 1;
 let mapPanX = 0;
 let mapPanY = 0;
+let autoCenterPlayer = false;
 let activePointerId = null;
 let lastPointerX = 0;
 let lastPointerY = 0;
@@ -209,11 +211,6 @@ function formatPlaytime(minutes) {
     return `${hours}h ${totalMinutes % 60}m`;
 }
 
-function getPercent(value) {
-    const percent = value <= 1 ? value * 100 : value;
-    return Math.max(0, Math.min(100, percent));
-}
-
 function formatRegressionTime(color, data, definition, target) {
     const direction = target > 0 ? '↑' : '↓';
     const seconds = statRegressionTracker.getSecondsUntil(
@@ -229,7 +226,7 @@ function formatRegressionTime(color, data, definition, target) {
 }
 
 function renderStat(data, definition, color) {
-    const value = getPercent(data[definition.key]);
+    const value = toPercent(data[definition.key]);
     const stat = createElement('div', 'player-stat');
     stat.title = definition.label;
 
@@ -776,6 +773,39 @@ function updateMapTransform() {
     scheduleMapSampleRender();
 }
 
+function centerMapOnPlayer() {
+    if (!ownColor) return;
+    const location = currentDatapool[ownColor]?.location;
+    const x = location?.x;
+    const y = location?.y;
+    if (!Number.isFinite(x) || !Number.isFinite(y)
+        || x < MAP_BOUNDS.minX || x > MAP_BOUNDS.maxX
+        || y < MAP_BOUNDS.minY || y > MAP_BOUNDS.maxY) {
+        return;
+    }
+
+    const mapX = (x - MAP_BOUNDS.minX) / (MAP_BOUNDS.maxX - MAP_BOUNDS.minX);
+    const mapY = (y - MAP_BOUNDS.minY) / (MAP_BOUNDS.maxY - MAP_BOUNDS.minY);
+    mapPanX = -(mapX - 0.5) * mapViewport.offsetWidth * mapZoom;
+    mapPanY = -(mapY - 0.5) * mapViewport.offsetHeight * mapZoom;
+    updateMapTransform();
+}
+
+mapAutoCenterButton.addEventListener('click', () => {
+    autoCenterPlayer = !autoCenterPlayer;
+    mapAutoCenterButton.setAttribute('aria-pressed', String(autoCenterPlayer));
+    mapAutoCenterButton.textContent = `Auto-center player: ${autoCenterPlayer ? 'On' : 'Off'}`;
+    if (autoCenterPlayer) {
+        centerMapOnPlayer();
+    } else {
+        updateMapTransform();
+    }
+});
+
+setInterval(() => {
+    if (autoCenterPlayer) centerMapOnPlayer();
+}, 10000);
+
 mapContainer.addEventListener('wheel', event => {
     event.preventDefault();
     const bounds = mapContainer.getBoundingClientRect();
@@ -787,13 +817,17 @@ mapContainer.addEventListener('wheel', event => {
     const mapPointX = (pointerX - mapPanX) / mapZoom;
     const mapPointY = (pointerY - mapPanY) / mapZoom;
     mapZoom = nextZoom;
-    mapPanX = pointerX - mapPointX * mapZoom;
-    mapPanY = pointerY - mapPointY * mapZoom;
-    updateMapTransform();
+    if (autoCenterPlayer) {
+        centerMapOnPlayer();
+    } else {
+        mapPanX = pointerX - mapPointX * mapZoom;
+        mapPanY = pointerY - mapPointY * mapZoom;
+        updateMapTransform();
+    }
 }, { passive: false });
 
 mapContainer.addEventListener('pointerdown', event => {
-    if (event.button !== 0 || !event.isPrimary) return;
+    if (autoCenterPlayer || event.button !== 0 || !event.isPrimary) return;
     activePointerId = event.pointerId;
     mapContainer.setPointerCapture(event.pointerId);
     mapContainer.classList.add('is-panning');
@@ -819,7 +853,13 @@ function stopMapPan(event) {
 
 mapContainer.addEventListener('pointerup', stopMapPan);
 mapContainer.addEventListener('pointercancel', stopMapPan);
-window.addEventListener('resize', updateMapTransform);
+window.addEventListener('resize', () => {
+    if (autoCenterPlayer) {
+        centerMapOnPlayer();
+    } else {
+        updateMapTransform();
+    }
+});
 
 function setHeatmapSnapshots(snapshots) {
     if (!Array.isArray(snapshots) || snapshots.some(snapshot => !Array.isArray(snapshot))) {
@@ -1284,14 +1324,16 @@ function renderPopulation(updatedAt) {
         }
 
         for (const entry of species) {
-            const hasLimit = typeof entry.limit === 'number' && Number.isFinite(entry.limit);
-            const isOverLimit = hasLimit && entry.count >= entry.limit;
+            const hasLimit = typeof entry.limit === 'number'
+                && Number.isFinite(entry.limit) && entry.limit > 0;
+            const isOverLimit = typeof entry.limit === 'number'
+                && Number.isFinite(entry.limit) && entry.count >= entry.limit;
             const row = createElement(
                 'div',
-                `population-row${isOverLimit ? ' is-over-limit' : ''}`
+                `population-row${hasLimit ? ' has-progress' : ''}${isOverLimit ? ' is-over-limit' : ''}`
             );
             const name = createElement('span', 'population-species', entry.name);
-            const pct = entry.count * 100 / entry.limit;
+            const pct = hasLimit ? entry.count * 100 / entry.limit : null;
             const count = createElement(
                 'span',
                 'population-count',
@@ -1299,8 +1341,26 @@ function renderPopulation(updatedAt) {
                     ? `${entry.count.toLocaleString()} / ${entry.limit.toLocaleString()} (${Math.round(pct)}%)`
                     : entry.count.toLocaleString()
             );
+            if (hasLimit) {
+                const color = pct < 65 ? 'green'
+                    : pct < 80 ? 'yellow'
+                        : pct < 95 ? 'orange'
+                            : 'red';
+                const progress = createElement('div', `population-progress is-${color}`);
+                progress.setAttribute('role', 'progressbar');
+                progress.setAttribute('aria-label', `${entry.name} population capacity`);
+                progress.setAttribute('aria-valuemin', '0');
+                progress.setAttribute('aria-valuemax', '100');
+                progress.setAttribute('aria-valuenow', String(Math.min(100, Math.max(0, pct))));
+                progress.setAttribute('aria-valuetext', `${Math.round(pct)}% of population limit`);
+                const fill = createElement('span');
+                fill.style.width = `${Math.min(100, Math.max(0, pct))}%`;
+                progress.append(fill);
+                row.append(name, progress, count);
+            } else {
+                row.append(name, count);
+            }
             if (isOverLimit) row.setAttribute('aria-label', `${entry.name} is over its population limit.`);
-            row.append(name, count);
             list.append(row);
         }
     }

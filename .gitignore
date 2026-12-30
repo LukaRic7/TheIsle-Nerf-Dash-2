@@ -12,3 +12,4 @@ test_player_data_validation.py
 notes.md
 *.test.cjs
 *.test.js
+world-map-16384.png

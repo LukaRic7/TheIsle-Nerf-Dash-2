@@ -2,10 +2,12 @@ const REGRESSION_STATS = ['health', 'stamina', 'hunger', 'thirst', 'growth'];
 const MAX_REGRESSION_SAMPLES = 24;
 const SLOPE_TOLERANCE = 0.35;
 const MIN_SLOPE_TOLERANCE = 0.05;
+const MAX_NORMALIZED_STAT_VALUE = 1.01;
 
 function toPercent(value) {
     if (typeof value !== 'number' || !Number.isFinite(value)) return null;
-    return Math.max(0, Math.min(100, value <= 1 ? value * 100 : value));
+    const percent = value <= MAX_NORMALIZED_STAT_VALUE ? value * 100 : value;
+    return Math.max(0, Math.min(100, percent));
 }
 
 function getSlope(first, second) {
@@ -87,5 +89,5 @@ function createStatRegressionTracker() {
 }
 
 if (typeof module !== 'undefined') {
-    module.exports = { createStatRegressionTracker };
+    module.exports = { createStatRegressionTracker, toPercent };
 }

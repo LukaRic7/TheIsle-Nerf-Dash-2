@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>TheIsle Nerf Dashboard v2.4</title>
+    <title>TheIsle Nerf Dashboard v2.5</title>
     <link rel="stylesheet" href="./variables.css">
     <link rel="stylesheet" href="./styles.css">
 </head>
@@ -56,6 +56,8 @@
                             <img src="../../config/map/migration-layer.png" data-map-image="migration-layer.png" class="map-layer is-visible" id="migration-layer" alt="" aria-hidden="true">
                             <img src="../../config/map/patrol-layer.png" data-map-image="patrol-layer.png" class="map-layer" id="patrol-layer" alt="" aria-hidden="true">
                             <img src="../../config/map/sanctuary-layer.png" data-map-image="sanctuary-layer.png" class="map-layer is-visible" id="sanctuary-layer" alt="" aria-hidden="true">
+                            <img src="../../config/map/mud-layer.png" data-map-image="mud-layer.png" class="map-layer is-visible" id="mud-layer" alt="" aria-hidden="true">
+                            <img src="../../config/map/saltrock-layer.png" data-map-image="saltrock-layer.png" class="map-layer is-visible" id="saltrock-layer" alt="" aria-hidden="true">
                         <canvas class="map-data-overlay" id="map-data-overlay" aria-label="Heatmap"></canvas>
                     </div>
                     <canvas class="map-dot-overlay" id="map-dot-overlay" aria-label="Position samples"></canvas>
@@ -66,6 +68,9 @@
 
             <aside class="side-panel">
                 <section class="panel-content map-panel" id="map-panel">
+                    <button class="map-auto-center-button panel-refresh-button" id="map-auto-center" type="button" aria-pressed="false">
+                        Auto-center player: Off
+                    </button>
                     <p class="displayed-dot-count" id="displayed-dot-count">Displayed dots: 0</p>
                     <fieldset class="map-control-group">
                         <legend>Position display</legend>
@@ -146,6 +151,14 @@
                         <label class="map-control-option">
                             <input type="checkbox" data-map-layer="sanctuary-layer" checked>
                             <span>Sanctuary</span>
+                        </label>
+                        <label class="map-control-option">
+                            <input type="checkbox" data-map-layer="mud-layer" checked>
+                            <span>Mud</span>
+                        </label>
+                        <label class="map-control-option">
+                            <input type="checkbox" data-map-layer="saltrock-layer" checked>
+                            <span>Salt Rock</span>
                         </label>
                     </fieldset>
                 </section>

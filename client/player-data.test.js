@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { normalizePlayerData } = require('./src/services/player-data.js');
+const { toPercent } = require('./src/frontend/stat-regression.js');
 
 function createMiscInformation() {
     return {
@@ -47,6 +48,12 @@ test('normalizes shared metrics, nutrients, and combat event', () => {
     assert.deepEqual(data.mutations_list, ['Hypermetabolic Inanition', 'Epidermal Fibrosis']);
     assert.deepEqual(data.nutrients, createMiscInformation().nutrients);
     assert.deepEqual(data.latest_combat_event, combatEvent);
+});
+
+test('converts normalized API vitals to percentages, including slight overshoots', () => {
+    assert.equal(toPercent(1), 100);
+    assert.equal(toPercent(1.00659), 100);
+    assert.equal(toPercent(0.5), 50);
 });
 
 test('keeps new fields optional when the API has no values yet', () => {
